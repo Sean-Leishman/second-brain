@@ -1,4 +1,6 @@
-:root {
+/* On body, not :root: Obsidian sets --file-line-width (700px) on body, which overrode a :root
+   value, so edit mode stayed at 700px while reading view used its own hard-coded 1000px. */
+body {
   --file-line-width: 1000px;
   --table-border-radius: 10px;
 }
@@ -9,8 +11,9 @@
   max-width: none;
 }
 
+.markdown-source-view.mod-cm6.is-readable-line-width .cm-sizer,
 .markdown-preview-view.is-readable-line-width .markdown-preview-sizer {
-  max-width: 1000px;
+  max-width: var(--file-line-width);
 }
 
 .markdown-rendered table {
