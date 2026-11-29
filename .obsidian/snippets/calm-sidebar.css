@@ -1,6 +1,51 @@
-:root {
-  --nav-item-weight-hover: 500;
+/* @settings
+
+name: Calm Sidebar
+id: calm-sidebar
+settings:
+  -
+    id: calm-sidebar-file-weight
+    title: File name weight
+    description: Font weight of notes in the file explorer (Obsidian default is 400)
+    type: variable-number-slider
+    default: 500
+    min: 300
+    max: 800
+    step: 50
+  -
+    id: calm-sidebar-folder-weight
+    title: Folder name weight
+    type: variable-number-slider
+    default: 600
+    min: 300
+    max: 800
+    step: 50
+  -
+    id: calm-sidebar-active-weight
+    title: Active note weight
+    type: variable-number-slider
+    default: 650
+    min: 300
+    max: 800
+    step: 50
+*/
+
+body {
+  --calm-sidebar-file-weight: 500;
+  --calm-sidebar-folder-weight: 600;
+  --calm-sidebar-active-weight: 650;
 }
+
+/* Obsidian's own nav variables, so hover/active states and themes stay consistent */
+body {
+  --nav-item-weight: var(--calm-sidebar-file-weight);
+  --nav-item-weight-hover: var(--calm-sidebar-file-weight);
+  --nav-item-weight-active: var(--calm-sidebar-active-weight);
+}
+
+.nav-file-title { font-weight: var(--calm-sidebar-file-weight); }
+.nav-folder-title { font-weight: var(--calm-sidebar-folder-weight); }
+.nav-file-title.is-active { font-weight: var(--calm-sidebar-active-weight); }
 
 .nav-file-title,
 .nav-folder-title {
