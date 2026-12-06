@@ -21,6 +21,8 @@
 05 Base Notes/**.md
 06 Daily Notes/**.md
 07 Projects/**/*[.png|.jpg|.jpeg|.md]
+!07 Projects/Interview Guide/
+!07 Projects/Interview Guide/*.md
 99 Archive/**/*[.png|.jpg|.jpeg|.md]
 Clippings/**.md
 Excalidraw/**.excalidraw

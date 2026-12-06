@@ -19,4 +19,7 @@ cssclasses:
 
 ## Entries
 
-*(none yet — first op will append here)*
+## [2026-12-06] project | Interview Guide (public copy)
+
+Added `07 Projects/Interview Guide/`, 21 notes: a branching C++ interview guide (storage engines, OS, concurrency, C++, databases) and 11 original coding exercises with staged, tested solutions. This is a cleaned copy of a private guide. Employer-specific material was removed: the system and stack description, "our system" questions, the exercises and TypeId question from a team's own guides, notes on real candidates, and links to private docs and repos. The Selling the role section is a bracketed template.
+
