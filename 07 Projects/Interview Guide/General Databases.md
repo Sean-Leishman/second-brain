@@ -20,66 +20,194 @@ cssclasses:
 
 # General Databases
 
-This chain is for backend or SQL-heavy CVs. [[Storage Engines|Section 2]] already covers storage engines and distributed data, so this chain stays on using a database: query plans, indexes, transactions and SQL. The story starts with which kind of database to choose (6.0) and what they have used (6.1), then follows one slow query: find out why (6.2), what the index underneath is (6.3), keep its writes safe (6.4), then scale it (6.5).
+For backend or SQL-heavy CVs. Using a database (plans, indexes, transactions, SQL); [[Storage Engines|Section 2]] covers engines and distribution. Story: choose a database (6.0), what they used (6.1), one slow query: why (6.2), the index (6.3), safe writes (6.4), scale (6.5).
 
-**6.0 (entry step for everyone). Relational or NoSQL.** "What's the difference between a relational database and a NoSQL database, and when would you choose each?"
+### 6.0 Relational or NoSQL
+*Entry step for everyone · leads into 6.1*
+**Ask:** "Relational vs NoSQL: the difference, and when would you choose each?"
+**Open with:** "New service: user accounts and an activity feed. Where does each go, and why?"
+**Callback to 2.5** (if [[Storage Engines|Section 2]] got there): "Key-value scales because each op touches one key. What do you give up vs relational?"
+**Want to hear:**
+- Relational: tables, fixed schema, SQL, joins, constraints, foreign keys
+- ACID transactions across many rows; planner answers unplanned questions
+- Normalised (each fact once); scales up plus read replicas
+- NoSQL is a family: key-value (Redis, DynamoDB), document (MongoDB), wide-column (Cassandra, Bigtable), graph (Neo4j), search (Elasticsearch), time-series
+- Most give up joins and some transactions for flexible schema and partitioning by key
+- Design data around queries: often denormalised, one table per access pattern; consistency often tunable
+- Choose relational by default: related data, changing queries, integrity matters (money, orders)
+- Choose NoSQL: known simple access pattern, scale or write rate beyond one machine, or natural model (documents, graphs, time series)
 
-**Callback to 2.5:** if [[Storage Engines|Section 2]] got there, open with: "You said a key-value store scales because each operation touches one key. What do you give up compared with a relational database?"
+**Follow-ups:**
+- "NoSQL has no schema" → "Where does the schema live then?" → in the reading application code (schema-on-read)
+- "NoSQL is faster" → "Faster at what? Join orders to customers in a key-value store."
 
-- **Right →** a relational database stores rows in tables with a fixed schema, queried with SQL: it joins tables, enforces constraints and foreign keys, offers ACID transactions across many rows, and has a query planner that answers questions you didn't plan for. Data is normalised (each fact stored once). It traditionally scales up, plus read replicas. NoSQL is a family: key-value (Redis, DynamoDB), document (MongoDB), wide-column (Cassandra, Bigtable), graph (Neo4j), search (Elasticsearch), and time-series stores. Most give up joins and some transactions in exchange for a flexible schema and partitioning by key across many machines, so you design your data around the queries you'll run (often denormalised, one table per access pattern), and consistency is often tunable. Then: "So when would you choose which?" Listen for: relational by default, when data is related, queries will change, or integrity matters (money, orders); NoSQL when the access pattern is known and simple and the scale or write rate is beyond one machine, or the data fits a model naturally (documents, graphs, time series).
-- **"NoSQL has no schema" →** "If the database doesn't enforce one, where does the schema live?" (in the application code that reads the data: schema-on-read)
-- **"NoSQL is faster" →** "Faster at what? Write me a query that joins orders to customers in a key-value store."
-- **Stuck →** "A bank's accounts and a website's session cache: which would you put where, and why?"
-- **Bonus:** credit only if unprompted. To probe, ask:
-  - **Ask:** "Isn't the line blurring?"
-    - **Answer:** yes. PostgreSQL stores and indexes JSON documents (JSONB), MongoDB and DynamoDB have multi-document transactions, and distributed SQL databases (Spanner, CockroachDB, YugabyteDB) partition and replicate like NoSQL while keeping SQL and transactions. The real choice is the data model and access pattern, and how much consistency you need at what scale.
-    - **Leads to:** "Where would a market-data store sit?" → typically immutable columnar files (Parquet), a relational metadata database saying which files hold what, and a column-oriented time-series database for querying. Each part is chosen for its access pattern.
+**If stuck:** "A bank's accounts and a website's session cache: which goes where?"
+**Bonus (credit only unprompted):**
+- "Isn't the line blurring?" → yes: PostgreSQL JSONB; MongoDB and DynamoDB multi-document transactions; Spanner, CockroachDB, YugabyteDB partition like NoSQL with SQL and transactions. Real choice: data model, access pattern, consistency at scale. **then:** "Where does our system sit?" → immutable columnar Parquet files, relational-style metadata DB of which files hold what, KDB (columnar time-series) for queries; each part chosen for its access pattern.
 
-**6.1. Warm-up.** "Which databases have you used, and why was that one chosen?"
+### 6.1 Warm-up
+*Leads into 6.2*
+**Ask:** "Which databases have you used, and why was that one chosen?"
+**Open with:** add "Would you choose it again? What would make you switch?"
+**Want to hear:**
+- A clear reason: consistency, query shape, scaling → go to 6.2
 
-- **A clear reason (consistency, query shape, scaling) →** go to 6.2.
-- **"It was already there" →** "If you were starting again, would you choose it?"
+**Follow-ups:**
+- "It was already there" → "Starting again, would you choose it?"
 
-**6.2. Finding rows.** "A query got slow. What's the first thing you check?"
+### 6.2 Finding rows
+*Leads into 6.3*
+**Ask:** "A query got slow. What's the first thing you check?"
+**Open with:** add "Your fix has a cost. What is it, and is it worth paying?"
+**Want to hear:**
+- EXPLAIN: full scans, bad row estimates, stale statistics, nested loop on a large join
+- Indexes, but not on every column: slower writes, more space, little gain on low-selectivity columns
 
-- **"EXPLAIN" →** "What would you look for in the plan?" Listen for: full scans, bad row estimates, stale statistics, a nested loop on a large join.
-- **"Indexes" →** "Why not index every column?" Listen for: slower writes, more space, and little gain on low-selectivity columns.
-- **Stuck →** "How would you find one row in a billion without reading them all?" They'll often describe an index without the name.
-- **Bonus:** credit only if unprompted. To probe, ask:
-  - **Ask:** "A status column has three values. Would you index it?"
-    - **Answer:** it depends on how many rows the query matches, not on the column. A B-tree index pays a random read per matching row, so once a query matches more than a few percent of the table a sequential scan is cheaper, and the planner ignores the index (while every write still pays for it). But if the data is skewed, status = 'failed' may match 0.1% of rows and be very selective. Alternatives: a partial (filtered) index on just the rare value; a combined index with a selective column first, (customer\_id, status); partitioning by the column; sorting or clustering the table by it so matches are contiguous; a bitmap index on read-mostly warehouse data; block min/max indexes (PostgreSQL BRIN) or columnar storage, where few distinct values compress very well; or precomputed counts if the real question is "how many in each status?"
-    - **Leads to:** "How would you check whether the index is used?" → EXPLAIN (ANALYZE): look at the estimated against the actual row counts, and whether it chose a sequential scan, an index scan or a bitmap scan.
+**Follow-ups:**
+- "EXPLAIN" → "What would you look for in the plan?" → as above
+- "Indexes" → "Why not index every column?" → as above
 
-**6.3. Inside an index. (C-entry)** "What data structure is a typical index, and why that one?"
+**If stuck:** "Find one row in a billion without reading them all?" (often describe an index unnamed)
+**Bonus (credit only unprompted):**
+- "Status column, three values. Index it?" → depends on rows matched, not the column
+  - B-tree pays a random read per match; past a few percent a seq scan wins and the planner ignores the index (writes still pay)
+  - Skewed data: status = 'failed' at 0.1% is very selective
+  - Alternatives: partial index on the rare value; composite with selective column first, (customer\_id, status); partition by it; cluster/sort by it; bitmap index on read-mostly warehouse data; BRIN or columnar (few values compress well); precomputed counts if the question is "how many per status"
+  - **then:** "How would you check the index is used?" → EXPLAIN (ANALYZE): estimated vs actual rows; seq scan, index scan or bitmap scan
 
-**Callback to 6.2:** "You said the fix was an index. What is that index underneath?"
+### 6.3 Inside an index
+*C-entry · callback to 6.2 · skip to 6.4 if Section 2 reached 2.3*
+**Ask:** "What data structure is a typical index, and why that one?"
+**Open with:** "Index added; query fast, writes slower. Why, and how do you decide to keep it?"
+**Callback to 6.2:** "You said the fix was an index. What is it underneath?"
+**Want to hear:**
+- B-tree or B+tree: wide nodes match disk pages, few levels, range scans
+- Not hash: hashes can't do range queries
 
-- **Right (a B-tree or B+tree: wide nodes match disk pages, few levels, supports range scans) →** "Why not a hash index?" Listen for: hashes can't do range queries. If [[Storage Engines|Section 2]] already reached step 2.3 (LSM tree vs B-tree), skip to 6.4.
-- **"A binary tree" →** "A billion rows, one disk read per level. How many reads is that?"
-- **Bonus:** credit only if unprompted. To probe, ask:
-  - **Ask:** "This query uses an index but is still slow, and the plan shows a table lookup for every row. What would you change?"
-    - **Answer:** make the index cover the query, so the table is never visited. INDEX (A, B, C) INCLUDE (D): A, B and C are key columns, kept in sorted order at every level of the tree, so the index can search on them (left to right) and return rows in that order. D is stored only in the leaf entries: the index can't search or sort on it, but a query that only selects D gets it straight from the index (an index-only scan). Making D a fourth key, (A, B, C, D), also covers the query and can search and sort on D, but it copies D into every level of the tree (fewer keys per page), re-sorts the entry when D changes, and changes what a UNIQUE index enforces.
-    - **Leads to:** "When would you not add it?" → when few rows match (the lookups are cheap anyway) or D is large, since every included column makes the index bigger and every write slower. Supported in SQL Server and PostgreSQL 11+; MySQL's InnoDB has no INCLUDE, but every secondary index already carries the primary key.
+**Follow-ups:**
+- Right → "Why not a hash index?" → no range queries. If [[Storage Engines|Section 2]] reached 2.3 (LSM vs B-tree), skip to 6.4
+- "A binary tree" → "A billion rows, one disk read per level. How many reads?"
 
-**6.4. Transactions.** "Money moves between two accounts and the server crashes halfway. What protects you?"
+**Bonus (credit only unprompted):**
+- "Uses an index, still slow, plan shows a table lookup per row. Change?" → covering index, table never visited
+  - INDEX (A, B, C) INCLUDE (D): A, B, C are sorted keys at every level, searchable left to right, return rows in order
+  - D only in leaves: not searchable or sortable, but selecting D is an index-only scan
+  - D as fourth key (A, B, C, D) also covers and can search/sort D, but copies D into every level (fewer keys per page), re-sorts on D change, changes what UNIQUE enforces
+  - **then:** "When would you not add it?" → few rows match (lookups cheap anyway) or D large: every included column bloats the index and slows writes. SQL Server and PostgreSQL 11+; InnoDB has no INCLUDE but secondary indexes carry the primary key
 
-**Callback to 2.2:** if [[Storage Engines|Section 2]] got there, open with "You described a write-ahead log for your key-value store. Where does it come in when money moves between two accounts?"
+### 6.4 Transactions
+*Leads into 6.4b*
+**Ask:** "Money moves between two accounts and the server crashes halfway. What protects you?"
+**Open with:** add "What does that guarantee cost per transaction?"
+**Callback to 2.2** (if [[Storage Engines|Section 2]] got there): "You described a WAL for your key-value store. Where does it come in when money moves?"
+**Want to hear:**
+- A transaction: atomicity, backed by a write-ahead log
+- Recovery: log first, then data; replay committed records, discard uncommitted
 
-- **Right (a transaction, so atomicity, backed by a write-ahead log) →** "How does the WAL let you recover?" Listen for: log first, then data, replay committed records on restart, discard uncommitted ones.
-- **Level C:** "Two transactions read and then update the same row. What isolation level stops a lost update?" Listen for: SELECT FOR UPDATE, or serializable or repeatable read depending on the engine, or optimistic version columns.
+**Follow-ups:**
+- Right → "How does the WAL let you recover?" → as above
+- Level C: "Two transactions read then update the same row. What isolation stops a lost update?" → SELECT FOR UPDATE; serializable or repeatable read depending on engine; optimistic version columns
 
-**6.5. Scale.** "Indexes are perfect and you've already scaled out. It's still slow. Now what?"
+### 6.4b Isolation consistency models and CAP
+*Level B–C · bonus · use after 6.4 when they say "ACID" or name a distributed DB (Spanner, Cassandra, DynamoDB)*
+Tests whether they know what each loosely-used word promises.
+**Open with:** "Two people withdraw from the same account at the same moment. What goes wrong, how do you stop it?" Then: "Now replicated across three data centres. What changes?"
 
-**Callback to 2.5:** if [[Storage Engines|Section 2]] got there, open with "You split your key-value store across machines by key. This table holds 10 TB of trades. How would you split it?", then carry on with 6.5.
+**Anomalies**
 
-- **Listen for:** caching, partitioning by the query pattern, pre-aggregation, read replicas, and columnar storage with compression.
-- **Level C:** "Your table is 10 TB of trades queried by date and symbol. How do you lay it out?" Listen for: partition by date, sort or cluster by symbol and time, and a columnar format. That's our own design.
+| Anomaly | What happens |
+| --- | --- |
+| Dirty read | You see another transaction's uncommitted write, which may be rolled back |
+| Non-repeatable read | You read a row twice and get different values, because someone committed in between |
+| Phantom | The same WHERE query run twice returns different rows |
+| Lost update | Two transactions read, modify and write the same row; one write overwrites the other |
+| Write skew | Two transactions read overlapping data, then write different rows. Each is fine alone; together they break a rule (two doctors both go off call, each seeing the other still on) |
+| Stale read | You commit, then someone reading on another server doesn't see it |
 
-**6.6. Quick SQL check (level A or B, 30 seconds, spoken).** "Table pets with a species column. How do you count each species?" Answer: SELECT species, COUNT(\*) FROM pets GROUP BY species. Follow-up: "Only species with more than 10?" (HAVING)
+| Level | Prevents | Still allows |
+| --- | --- | --- |
+| Read uncommitted | Almost nothing | Everything below |
+| Read committed (PostgreSQL default) | Dirty reads | Non-repeatable reads, phantoms, lost updates, write skew |
+| Repeatable read / snapshot isolation | Above, plus non-repeatable reads (and phantoms in snapshot implementations); most detect lost updates | Write skew |
+| Serializable | All of the above: same result as some one-at-a-time order | Real-time violations (the order needn't match the clock) |
+| Strict serializable (Spanner's "external consistency") | Everything: the one-at-a-time order also matches real time | Nothing |
 
-**6.7 (level B–C, talk through code). How storage engines look inside.** "Let's sketch how a database stores data, in a few lines of C++ per stage. You don't need to write it all: talk me through what each piece does and why." Show each sketch, or ask them to write the core lines. Full tested versions: candidates/engines.cpp.
+**Engine notes:**
+- Names vary: Oracle SERIALIZABLE is really snapshot isolation; InnoDB default REPEATABLE READ adds gap locks
+- PostgreSQL: `BEGIN ISOLATION LEVEL SERIALIZABLE` (or `SET TRANSACTION`, `default_transaction_isolation`); SSI aborts with 40001 on a possible cycle, so **the application must retry**
+- Spanner picks transaction type, not level: read-write (locking, strict serializable), read-only strong or stale (lock-free snapshot at a timestamp), partitioned DML (bulk, not atomic as a whole); repeatable-read option added 2025 (preview at time of writing)
+- Bigtable: single-row atomicity only
 
-**Stage 1: append-only log plus hash index (Bitcask).** "Simplest durable store?"
+**ACID, BASE, CAP, PACELC**
+- **ACID:** atomicity (WAL), consistency (your invariants, partly constraints), isolation (locks or MVCC, at a level), durability (fsync before OK, often replicas)
+- **BASE:** basically available, soft state, eventually consistent; always answers, maybe stale; converges once writes stop. Cost: conflicts (LWW loses data; version vectors or CRDTs merge) and app-level anomalies
+- **CAP:** in a partition, keep consistency (linearizability) or availability, not both. Real choice CP (minority refuses) or AP (both answer, reconcile). No "CA" for a distributed system
+- **PACELC:** if Partition, A or C; Else, Latency or C. Strong consistency costs a majority round trip per write
+
+| System | Partition | Normally | Notes |
+| --- | --- | --- | --- |
+| PostgreSQL / MySQL, one primary | CP-ish | EC on primary, EL on async replicas | Async failover can lose recent commits |
+| Spanner | CP | EC | Strict serializable via Paxos and TrueTime; available in practice because partitions are rare |
+| Cassandra, Dynamo-style | AP | EL | Tunable quorums; R+W>N still isn't full linearizability |
+| DynamoDB | AP by default | EL by default | Strong reads and transactions opt-in |
+| ZooKeeper, etcd | CP | EC | Consensus; for locks, leader election, config |
+| Redis with replicas | AP-ish | EL | Async replication can lose acknowledged writes |
+| Kafka | Depends | | acks=all, min.insync.replicas=2, no unclean election → CP-like |
+
+**Linearizability vs serializability**
+
+| | Linearizability | Serializability |
+| --- | --- | --- |
+| About | Single operations on one object | Transactions over many objects |
+| Promise | Each operation takes effect at one instant between its start and end, so the order matches real time | The result equals some one-at-a-time order, any order |
+| In practice | Once a write returns, every later read anywhere sees it | No staleness promise: a read-only transaction may be ordered in the past |
+| Comes from | Distributed systems; the C in CAP | Databases; the strongest I in ACID |
+
+- Example: Alice writes x = 1, gets OK, phones Bob, who reads on another server. Linearizable: Bob sees 1. Serializable only: Bob may see 0 (his read before her write is a valid order). Strict serializable is both
+- C++ parallel: seq\_cst = sequential consistency (one agreed order, no real-time rule), the analogue of serializable (callback to 4.5 in [[Concurrency and Hardware]])
+
+**Questions:**
+- "C in ACID vs C in CAP?" → ACID: application invariants hold after a transaction; CAP: linearizability, replicas act as one copy. **then:** next question
+- "Your database is ACID. Can two transactions still break a rule?" → yes, at read committed or snapshot: lost updates, write skew (on-call). Serializable or SELECT FOR UPDATE prevents. **then:** "What must the app do at SERIALIZABLE it didn't at read committed?" → retry on serialization failure; not everything serializable: more aborts under contention, lower throughput
+- Level B: "Linearizable vs serializable?" → one object vs transactions; real-time vs any serial order. **then:** "Serializable DB with read replicas safe for read-after-write?" → no: no staleness promise, lagging replica misses your write
+- Level C: "Spanner: externally consistent and highly available. Breaks CAP?" → CP; available in practice as Google's network rarely partitions. External consistency = strict serializable, paid by TrueTime commit-wait (a few ms per write). **then:** "Cassandra with R+W>N: strongly consistent?" → not fully: sloppy quorums, concurrent writes, read-repair timing
+
+**Red flags:**
+- "It's ACID so it's safe" without knowing the isolation level
+- CA as a choice
+- Eventual consistency as "a bit delayed" without saying what a reader can see
+
+### 6.5 Scale
+*Callback to 2.5*
+**Ask:** "Indexes are perfect and you've already scaled out. Still slow. Now what?"
+**Open with:** add "Which would you try first on a 10 TB time-series table, and why?"
+**Callback to 2.5** (if [[Storage Engines|Section 2]] got there): "You split your key-value store by key. This table holds 10 TB of trades. How would you split it?", then continue.
+**Want to hear:**
+- Caching
+- Partitioning by the query pattern
+- Pre-aggregation
+- Read replicas
+- Columnar storage with compression
+
+**Follow-ups:**
+- Level C: "10 TB of trades queried by date and symbol. Layout?" → partition by date, sort/cluster by symbol and time, columnar.
+
+### 6.6 Quick SQL check
+*Level A or B · 30 seconds, spoken · skip in a discussion-only round*
+**Ask:** "Table pets with a species column. How do you count each species?"
+**Want to hear:**
+- SELECT species, COUNT(\*) FROM pets GROUP BY species
+
+**Follow-ups:**
+- "Only species with more than 10?" → HAVING
+
+### 6.7 How storage engines look inside
+*Level B–C · talk through code*
+**Ask:** "Sketch how a database stores data, a few lines of C++ per stage. Talk me through each piece and why." Show each sketch, or have them write the core lines.
+**Open with:** add "Which design fits a write-heavy time-series workload, and what would you give up?"
+
+#### Stage 1 Append-only log plus hash index
+**Ask:** "Simplest durable store?" (Bitcask)
 
 ```cpp
 void put(const std::string& k, const std::string& v) {
@@ -96,10 +224,14 @@ Value get(const std::string& k) const {
 }
 ```
 
-- **Listen for:** one sequential write per put, one seek per get; but every key must fit in RAM, there are no range queries, and the log grows forever until old segments are compacted.
-- **Leads to:** "How do you rebuild index\_ after a restart?" → scan the log from the start (or save a hint file with the index). Then: "We also need range queries." → stage 2.
+**Want to hear:**
+- One sequential write per put, one seek per get
+- Every key in RAM; no range queries; log grows until segments compacted
 
-**Stage 2: LSM tree.** "Keep keys sorted, and keep writes sequential."
+**then:** "Rebuild index\_ after restart?" → scan the log (or a hint file). "We also need range queries." → stage 2
+
+#### Stage 2 LSM tree
+**Ask:** "Keep keys sorted, keep writes sequential."
 
 ```cpp
 void write(const std::string& k, Value v) {     // Value = optional<string>; nullopt = tombstone
@@ -123,10 +255,15 @@ void compact() {   // merge all runs: newer values win, tombstones and old versi
 }
 ```
 
-- **Listen for:** why get() searches newest first (a newer value or tombstone hides older ones); why a delete must be a tombstone rather than a removal (an older run still holds the key); and what compaction costs (rewriting data: write amplification).
-- **Leads to:** "A key doesn't exist. How many runs does get() search?" → all of them, which is why stage 3 exists.
+**Want to hear:**
+- get() newest first: newer value or tombstone hides older ones
+- Delete is a tombstone: an older run still holds the key
+- Compaction rewrites data: write amplification
 
-**Stage 3: Bloom filter.** "Answer 'definitely not here' without reading the run."
+**then:** "Key doesn't exist. How many runs does get() search?" → all, hence stage 3
+
+#### Stage 3 Bloom filter
+**Ask:** "Answer 'definitely not here' without reading the run."
 
 ```cpp
 void add(const std::string& key) { for (int i = 0; i < k_; ++i) bits_[slot(key, i)] = true; }
@@ -140,10 +277,15 @@ size_t slot(const std::string& key, int i) const {    // k positions from two ha
 }
 ```
 
-- **Listen for:** no false negatives, some false positives; about 10 bits per key with 7 hashes gives about 1% false positives; you can't delete from it (bits are shared).
-- **Leads to:** "Why can't the filter help a range query?" → it hashes whole keys, so it says nothing about which keys lie between A and F; per-file min and max keys do that instead.
+**Want to hear:**
+- No false negatives, some false positives
+- ~10 bits per key, 7 hashes → ~1% false positives
+- Can't delete (bits shared)
 
-**Stage 4: B-tree.** "Now the read-optimised design: sorted pages updated in place."
+**then:** "Why can't it help a range query?" → hashes whole keys; per-file min/max keys do that
+
+#### Stage 4 B-tree
+**Ask:** "Read-optimised design: sorted pages updated in place."
 
 ```cpp
 struct Node {                                   // a real node is one disk page
@@ -163,10 +305,15 @@ bool contains(int key) const {
 // a level at the top, so every leaf stays at the same depth.
 ```
 
-- **Listen for:** why nodes are wide (one page per node, hundreds of keys, so a billion keys is about four levels); why splits keep the tree balanced; and what an in-place update risks (a torn page on a crash, hence the WAL from 2.3).
-- **Leads to:** "Which would you pick for a write-heavy log, and which for a read-heavy catalogue?" → LSM for the first, B-tree for the second: the trade-off from 2.3, now with code behind it.
+**Want to hear:**
+- Wide nodes: one page, hundreds of keys, a billion keys ≈ four levels
+- Splits keep the tree balanced
+- In-place update risks a torn page on crash, hence the WAL (2.3)
 
-**Stage 5: rows vs columns.** "Average the price over a billion trades."
+**then:** "Write-heavy log vs read-heavy catalogue?" → LSM, B-tree: the 2.3 trade-off with code behind it
+
+#### Stage 5 Rows vs columns
+**Ask:** "Average the price over a billion trades."
 
 ```cpp
 struct TradeRow { int64_t ts; double price; int32_t qty; char symbol[8]; };  // 32 bytes
@@ -176,14 +323,46 @@ struct TradeColumns { std::vector<int64_t> ts; std::vector<double> price; std::v
 double AvgCols(const TradeColumns& t) { double s = 0; for (double p : t.price) s += p; return s / t.price.size(); }
 ```
 
-- **Listen for:** the row version reads 32 bytes per trade to use 8; the column version reads only the prices, contiguously, so it moves a quarter of the data, uses every byte of each cache line, vectorises with SIMD, and compresses well (similar values sit together). The cost: inserting or updating one whole row touches every column.
-- **Leads to:** "Which do OLTP and analytics databases use?" → row stores (PostgreSQL, MySQL) for transactions on single rows; column stores (ClickHouse, KDB, Parquet files) for scans over a few columns.
+**Want to hear:**
+- Rows read 32 bytes per trade to use 8
+- Columns: only prices, contiguous, a quarter of the data, full cache lines, SIMD, compress well
+- Cost: insert/update of one row touches every column
 
-## Model answer for 6.7: what each design looks like in pages and on disk
+**then:** "Which do OLTP and analytics use?" → row stores (PostgreSQL, MySQL) for single-row transactions; column stores (ClickHouse, KDB, Parquet) for few-column scans
 
-**Probe for any stage:** "Where does this live on disk, and what has to be in memory for a lookup to cost one disk read?"
+### 6.8 Deep pagination
+*New · alternate, level A–B*
+**Ask:** "A UI pages through results with LIMIT 50 OFFSET n. Page 10,000 is very slow. Why, and what instead?"
+**Open with:** "Users scroll far down a feed and it gets slower. What would you change?"
+**Want to hear:**
+- OFFSET still reads and throws away every skipped row
+- Keyset pagination: WHERE (ts, id) > (last\_ts, last\_id) ORDER BY ts, id LIMIT 50
+- Needs an index on the sort key; tie-breaker column for uniqueness
+- Also stable when rows are inserted mid-scroll; cost: no "jump to page N"
 
-**Pages are the shared foundation.** SSDs read and write in 4 KB pages and the OS page cache holds 4 KB pages of files. Databases choose a multiple: PostgreSQL 8 KB, InnoDB 16 KB, SQLite and LMDB 4 KB, RocksDB about 4 KB blocks inside much larger files. One read brings in a whole page, so every design tries to put related keys in the same page.
+**If stuck:** "To return rows 500,000 to 500,050, what does the database have to do first?"
+
+### 6.9 Changing a big table live
+*New · alternate, level B–C*
+**Ask:** "Add a NOT NULL column to a 2-billion-row table without downtime."
+**Open with:** "A schema change has to ship while the table serves traffic. How do you roll it out?"
+**Want to hear:**
+- Risk: a full table rewrite or a long lock blocks writes
+- Add it nullable (or with a constant default: no rewrite in PostgreSQL 11+), backfill in batches, then add the constraint
+- Expand and contract: new code writes both, migrate, then drop the old
+- Online tools copy and swap tables (gh-ost, pt-online-schema-change)
+- Watch replication lag and lock waits during the backfill
+
+**If stuck:** "What does the database do to existing rows when the column appears?"
+
+## Model answer for 6.7 pages and on disk
+
+**Probe for any stage:** "Where does this live on disk, and what must be in memory for a lookup to cost one disk read?"
+
+**Pages underneath everything**
+- SSD and page cache work in 4 KB pages
+- DB page sizes: PostgreSQL 8 KB, InnoDB 16 KB, SQLite and LMDB 4 KB, RocksDB ~4 KB blocks in larger files
+- One read brings a whole page: put related keys together
 
 **1. Log plus hash index (Bitcask)**
 
@@ -195,7 +374,9 @@ data dir/
   000002.hint   [key|offset|...]...   one per closed segment: rebuild the index without reading values
 ```
 
-Records sit back to back, each with a CRC so a half-written last record is detected after a crash. The index lives only in RAM and is rebuilt from the hint files on restart. Compaction merges old segments, keeping the latest record per key.
+- Records back to back, CRC each: half-written last record detected after crash
+- Index only in RAM, rebuilt from hint files
+- Compaction merges old segments, keeps latest record per key
 
 **2. LSM tree (RocksDB, LevelDB)**
 
@@ -214,9 +395,14 @@ one SSTable file:
    optionally compressed                                   its offset    and filter are
 ```
 
-Keys in a data block share prefixes with the previous key, with restart points every 16 keys so the block can be binary searched. A lookup reads the footer, binary searches the index for the right block, checks the Bloom filter, then reads one data block. The index and filter blocks usually stay in the block cache, so each file costs at most one disk read. Files are never modified: compaction writes new files, records them in the MANIFEST, then deletes the old ones, which keeps crash recovery simple.
+- Keys prefix-compressed, restart points every 16 keys for binary search
+- Lookup: footer → index → Bloom filter → one data block
+- Index and filter blocks stay in block cache: at most one disk read per file
+- Files never modified: compaction writes new files, records in MANIFEST, deletes old; simple crash recovery
 
-**3. Bloom filter.** Not a separate file: it's the filter block inside each SSTable, a bit array of about 10 bits per key plus the number of hash functions, loaded into memory with the index block. That small amount of memory is what saves disk reads for keys that aren't there.
+**3. Bloom filter**
+- Filter block inside each SSTable, not a separate file: ~10 bits per key plus hash count
+- Loaded with the index block; small memory saves reads for absent keys
 
 **4. B-tree (PostgreSQL indexes, InnoDB, SQLite)**
 
@@ -230,7 +416,14 @@ inside one page (slotted page):
   [header: LSN, count, free][slot array -> -> ->]  ...free space...  [<- <- <- cells written from the end]
 ```
 
-The slot array of offsets is kept in key order, so cells stay where they were written: an insert adds a cell at the end of the free space and one slot entry. When the free space runs out the page splits, half its cells move to a new page, and a separator key goes up into the parent. Linked leaves let a range scan walk sideways. The header's LSN is the log sequence number of the last WAL record that changed the page, so recovery replays only newer records; torn pages are handled by full-page images (PostgreSQL) or a doublewrite buffer (InnoDB). Pages are cached in the database's own buffer pool, or memory-mapped (LMDB); the root and upper levels are almost always in memory, so a lookup usually costs one disk read for the leaf. InnoDB's table is itself a B+tree clustered on the primary key, with whole rows in the leaves, and secondary indexes store the primary key. PostgreSQL keeps rows in a separate heap of pages, and index leaves point to a (page, slot) address in it.
+- Slot array in key order; cells stay put: insert = cell at end of free space + one slot
+- Full page splits: half cells move, separator goes to parent
+- Linked leaves let range scans walk sideways
+- Header LSN = last WAL record that changed the page; recovery replays only newer
+- Torn pages: full-page images (PostgreSQL) or doublewrite buffer (InnoDB)
+- Own buffer pool, or mmap (LMDB); upper levels in memory, so usually one read for the leaf
+- InnoDB: table is a B+tree clustered on primary key, rows in leaves; secondaries store the PK
+- PostgreSQL: rows in a separate heap; index leaves point to (page, slot)
 
 **5. Columnar (Parquet)**
 
@@ -245,7 +438,10 @@ file.parquet
   [footer length][magic "PAR1"]
 ```
 
-Pages (about 1 MB by default) are the unit of encoding and compression: dictionary encoding for repeated values like symbols, run-length and bit-packing for repeats and small integers, delta encoding for timestamps, then Zstd or Snappy on top. A reader reads the footer first (the file's last bytes), skips row groups whose min/max can't match, then reads only the column chunks, and pages, it needs. A metadata database over many files is the cross-file version of that footer: which file and row group hold which symbol and time range.
+- Pages (~1 MB default) are the encoding/compression unit
+- Dictionary for repeats (symbols), RLE and bit-packing, delta for timestamps, then Zstd or Snappy
+- Reader: footer first (last bytes), skip row groups by min/max, read only needed column chunks and pages
+- A metadata database is the cross-file footer: which file and row group hold which symbol and time range
 
 **6. Underneath all of them: the filesystem (ext4)**
 
@@ -256,7 +452,9 @@ data blocks:  4 KB blocks, found through the inode's extents
 journal:      metadata changes (optionally data) written first, for crash consistency
 ```
 
-On disk: inodes (256 bytes each by default on ext4), directories, data blocks and the journal. In memory only: the page cache (file pages indexed by inode and offset), the dentry and inode caches, and file descriptors and open file descriptions, which vanish when the process or machine stops. Every database sits on this layer, which is why creating a file needs an fsync of the file and of its directory.
+- On disk: inodes (256 bytes default on ext4), directories, data blocks, journal
+- In memory only: page cache (by inode and offset), dentry and inode caches, fds and open file descriptions; gone when process or machine stops
+- Hence creating a file needs fsync of the file and its directory
 
 | Design | Unit of I/O | Changed in place? | What stays in memory |
 | --- | --- | --- | --- |
@@ -265,7 +463,9 @@ On disk: inodes (256 bytes each by default on ext4), directories, data blocks an
 | B-tree | 4–16 KB pages | Yes, protected by the WAL | Upper levels, buffer pool |
 | Columnar | \~1 MB pages in row groups | No: files are written once | Footer metadata |
 
-**Bridges out:** to the time-series stretch at the end of [[Storage Engines|Section 2]], "How would a time-series database change these choices?" To coding, "Let's build a tiny table and query it." That's QueryTable.
+**Bridges out:**
+- Time-series stretch at the end of [[Storage Engines|Section 2]]: "How would a time-series database change these choices?"
+- Coding: "Let's build a tiny table and query it." → QueryTable
 
 ---
 

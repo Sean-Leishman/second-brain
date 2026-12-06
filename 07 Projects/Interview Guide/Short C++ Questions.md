@@ -20,7 +20,9 @@ cssclasses:
 
 # Short C++ Questions
 
-These are small exercises in the style of the Counter question. Each one tests a single C++ mechanism (static members, RAII, the rule of five, static initialisation, atomics) and can be written in a few minutes. Use one as a warm-up before the main exercise, or chain two or three of them for a level A candidate instead of a core exercise. Every reference solution below compiles with -Wall -Wextra -Werror and passes its tests under AddressSanitizer and UndefinedBehaviorSanitizer. The threaded ones also pass ThreadSanitizer.
+- Small exercises like the Counter question; one C++ mechanism each, a few minutes to write
+- Warm-up before the main exercise, or chain two or three for level A instead of a core exercise
+- Reference solutions: -Wall -Wextra -Werror, pass ASan and UBSan; threaded ones also TSan
 
 | Question | Best for | Time | What it tests |
 | --- | --- | --- | --- |
@@ -31,23 +33,21 @@ These are small exercises in the style of the Counter question. Each one tests a
 | Mini shared\_ptr | B–C | 10 min | Reference counting, atomics, memory ordering |
 | Spot the bug (snippets) | A–C | 1–2 min each | Reading code: lifetimes, iterators, RAII mistakes |
 
-## 11.1 Counter: count live objects (level A)
+## 11.1 Counter count live objects
+*Level A*
+**Ask:** "Write a class that always knows how many of its objects currently exist."
+**Want to hear:**
+- Static counter: ++ in every constructor, -- in destructor
 
-**Prompt:** "Write a class that always knows how many of its objects currently exist."
+**Traps:**
+- Missing copy constructor: count drifts, can go negative; test with vector growth
+- Changing count in operator=: assignment creates no object
+- Pre-C++17 static member needs one .cpp definition: "Where does count\_'s storage live?"
 
-**Listen for:** a static counter, incremented in every constructor and decremented in the destructor.
-
-**Traps**
-
-- **Forgetting the copy constructor.** The compiler-generated copy doesn't increment, so the count drifts and can go negative. Test it with `std::vector` growth, which copies elements and then destroys the old ones.
-- **Changing the count in operator=.** Assignment doesn't create an object, so the count must not change.
-- **Before C++17,** a static data member needs a definition in exactly one .cpp file. Ask: "Where does the storage for count\_ live?"
-
-**Continuations**
-
-1. "Make it thread-safe." Listen for: std::atomic\<int>. Relaxed ordering is enough, because only the count itself matters.
-2. "I want a separate count for Order and for Trade without writing it twice." Listen for: CRTP, `template <class T> class Counted`, and `struct Order : Counted<Order>`.
-3. "Does a moved-from object count?" Yes, it still exists until its destructor runs.
+**Follow-ups:**
+- "Make it thread-safe" → std::atomic\<int>, relaxed (only the count matters)
+- "Separate counts for Order and Trade, written once" → CRTP: `template <class T> class Counted`, `struct Order : Counted<Order>`
+- "Does a moved-from object count?" → yes, exists until destroyed
 
 ```cpp
 #include <atomic>
@@ -84,21 +84,20 @@ struct Order : Counted<Order> {};
 struct Trade : Counted<Trade> {};
 ```
 
-## 11.2 ScopeGuard: run code at scope exit (level A–B)
+## 11.2 ScopeGuard run code at scope exit
+*Level A–B*
+**Ask:** "Run a piece of code when the current scope ends, however it ends." (e.g. roll back a half-written file)
+**Want to hear:**
+- Class template storing a callable, called in the destructor
+- dismiss() for the success path
 
-**Prompt:** "Write something that runs a piece of code when the current scope ends, however it ends." Example use: rolling back a half-written file.
+**Traps:**
+- Copyable guard runs twice: delete copies, moves deactivate source
+- Throwing action: destructors noexcept, std::terminate. "What if the rollback fails?"
 
-**Listen for:** a class template that stores a callable and calls it in its destructor, plus a dismiss() method for the success path.
-
-**Traps**
-
-- **A copyable guard** runs the action twice. Copies must be deleted, and moves must deactivate the source.
-- **An action that throws.** Destructors are noexcept by default, so this calls std::terminate. Ask: "What if the rollback itself fails?"
-
-**Continuations**
-
-1. "Only roll back if we left because of an exception." Listen for: std::uncaught\_exceptions() recorded at construction and compared in the destructor. The code is below as ScopeFail.
-2. "Where would you use this in a real system?" Listen for: deleting a temp file if publishing fails, releasing a lock, restoring state.
+**Follow-ups:**
+- "Roll back only on exception" → std::uncaught\_exceptions() at construction vs destructor (ScopeFail below)
+- "Where in a real system?" → delete temp file on failed publish, release a lock, restore state
 
 ```cpp
 #include <exception>
@@ -134,25 +133,24 @@ class ScopeFail {
 };
 ```
 
-## 11.3 UniqueFd: own a file descriptor (level A–B)
+## 11.3 UniqueFd own a file descriptor
+*Level A–B*
+**Ask:** "A class that owns a Linux file descriptor and closes it exactly once."
+**Want to hear:**
+- Close in destructor; copy deleted; moves transfer ownership
+- release() and reset()
 
-**Prompt:** "Write a class that owns a Linux file descriptor and closes it exactly once."
+**Traps:**
+- Default copy or move: double close, may close a reused fd (someone else's file)
+- Self-move (`a = std::move(a)`) closing its own fd
+- Moves not noexcept: vector\<UniqueFd> can't move on growth
 
-**Listen for:** close in the destructor, copying deleted, moves that transfer ownership, and release() and reset().
+**Follow-ups:**
+- "Use unique\_ptr instead?" → yes for FILE\* (`std::unique_ptr<FILE, decltype(&fclose)>`); awkward for int fd, expects a pointer
+- "close() errors in a destructor?" → can't throw: log; offer explicit close() returning the error
 
-**Traps**
-
-- **Default copy or move.** Both objects then hold the same int, so it's closed twice. The second close may hit an fd number that was reused, closing someone else's file.
-- **Self-move assignment** (`a = std::move(a)`) closing its own descriptor.
-- **Moves not marked noexcept.** A std::vector\<UniqueFd> then can't move its elements when it grows.
-
-**Continuations**
-
-1. "Can you use unique\_ptr instead?" Listen for: yes for FILE\* with a custom deleter (`std::unique_ptr<FILE, decltype(&fclose)>`), but awkward for an int fd, because unique\_ptr expects a pointer type.
-2. "close() returns an error. What do you do in a destructor?" Listen for: you can't throw, so log it. Offer an explicit close() that reports errors for callers who care. Bonus: credit only if unprompted. To probe, ask:
-   - **Ask:** "close() fails with EINTR. Do you retry?"
-     - **Answer:** not on Linux. Linux frees the descriptor number before anything can fail, so after close() returns EINTR the number is already free. Another thread may have opened a file and been given the same number, and a retry would close that file instead: a rare, hard-to-find bug. Other systems behaved differently, which is why POSIX left it unclear. Separately, close() can report an earlier write error (EIO, especially on NFS), which is why code that needs durability calls fsync before close.
-     - **Leads to:** "So what should UniqueFd's destructor do with a close() error?" → log it, never retry or throw, and offer an explicit close() that returns the error for callers who need it.
+**Bonus (credit only unprompted):**
+- "close() gives EINTR. Retry?" → not on Linux: fd already freed, may be reused by another thread, retry closes its file; POSIX unclear as systems differed. close() can report earlier write errors (EIO, NFS): fsync first for durability. **then:** "Destructor on close() error?" → log, never retry or throw; explicit close() for callers who care
 
 ```cpp
 #include <unistd.h>
@@ -185,21 +183,19 @@ class UniqueFd {
 };
 ```
 
-## 11.5 Singleton and static initialisation order (level B)
+## 11.5 Singleton and static initialisation order
+*Level B*
+**Ask:** "Exactly one Registry, created on first use, safe from any thread."
+**Want to hear:**
+- Meyers singleton: function-local static returned by reference, copy deleted
 
-**Prompt:** "We need exactly one Registry, created the first time someone uses it, safe to call from any thread."
+**Traps:**
+- Hand-rolled double-checked locking on a plain pointer: data race; local static already solves it
+- Global instead: "Global in a.cpp uses one in b.cpp from its constructor?" → static initialisation order fiasco: unspecified cross-TU order, may use unconstructed object; local static fixes it
 
-**Listen for:** the Meyers singleton, a function-local static returned by reference, with copying deleted.
-
-**Traps**
-
-- **Double-checked locking by hand** with a plain pointer. It's a data race without atomics, and the function-local static already solves it.
-- **A global object instead.** Ask: "A global in a.cpp uses a global in b.cpp from its constructor. What can happen?" Listen for: the static initialisation order fiasco. The order across translation units is unspecified, so it may use an unconstructed object. A function-local static fixes this.
-
-**Continuations**
-
-1. "What about destruction order at exit?" Listen for: statics are destroyed in reverse order of construction, so a later destructor may use one that's already gone.
-2. "Why do people dislike singletons?" Listen for: hidden global state, hard to test, and hard to replace with a mock. Better to pass dependencies in.
+**Follow-ups:**
+- "Destruction at exit?" → reverse construction order; a later destructor may use a dead static
+- "Why dislike singletons?" → hidden global state, hard to test or mock; pass dependencies in
 
 ```cpp
 class Registry {
@@ -215,24 +211,22 @@ class Registry {
 };
 ```
 
-## 11.6 Mini shared\_ptr (level B–C)
+## 11.6 Mini shared ptr
+*Level B–C*
+**Ask:** "Simple shared\_ptr: copies share ownership, delete when the last goes."
+**Want to hear:**
+- Pointer plus heap-allocated count; ++ on copy, -- in destructor, delete at zero
 
-**Prompt:** "Write a simple shared\_ptr: copying shares ownership, and the object is deleted when the last copy goes away."
+**Traps:**
+- Count stored in the SharedPtr, not shared on the heap
+- Self-assignment frees before copying; copy-and-swap avoids it
+- Non-atomic count: concurrent copies corrupt it. "Which memory order?" → relaxed increment, acq\_rel decrement (last owner sees all writes before delete)
+- Forgetting to delete the count
 
-**Listen for:** a pointer plus a heap-allocated count, incremented on copy and decremented in the destructor, with delete when it reaches zero.
-
-**Traps**
-
-- **The count stored inside the SharedPtr object** rather than shared on the heap.
-- **Self-assignment** releasing the object before copying it. Copy-and-swap avoids this.
-- **A non-atomic count.** Two threads copying the same pointer corrupt it. Then ask: "Which memory order?" Listen for: relaxed for the increment, acq\_rel for the decrement. The last owner must see every other owner's writes before it deletes the object.
-- **Forgetting to delete the count** as well as the object.
-
-**Continuations**
-
-1. "Add weak\_ptr." Listen for: a second weak count in the control block. The object is deleted at strong count 0, and the control block at weak count 0.
-2. "Why does make\_shared exist?" Listen for: one allocation for the object and the control block together, which is better for the cache. The cost: memory stays allocated until the last weak\_ptr is gone.
-3. "Is shared\_ptr itself thread-safe?" Listen for: the count is, but the object isn't. Two threads assigning the same shared\_ptr variable is a race. That's what std::atomic\<std::shared\_ptr> (C++20) is for.
+**Follow-ups:**
+- "Add weak\_ptr" → weak count in control block; object deleted at strong 0, block at weak 0
+- "Why make\_shared?" → one allocation, cache-friendlier; memory held until last weak\_ptr goes
+- "Is shared\_ptr thread-safe?" → count yes, object no; two threads assigning one variable race: std::atomic\<std::shared\_ptr> (C++20)
 
 ```cpp
 #include <atomic>
@@ -270,9 +264,9 @@ class SharedPtr {
 };
 ```
 
-## 11.7 Spot the bug (level A–C)
-
-Show one snippet on screen and ask: "What's wrong, and how would you fix it?" Each takes 1–2 minutes. They're ordered roughly from easiest to hardest.
+## 11.7 Spot the bug
+*Level A–C · 1–2 min each, roughly easiest first*
+**Ask:** show one snippet: "What's wrong, and how would you fix it?"
 
 | Snippet | Bug | Fix |
 | --- | --- | --- |
@@ -286,6 +280,7 @@ Show one snippet on screen and ask: "What's wrong, and how would you fix it?" Ea
 | `std::lock_guard<std::mutex>{m_}; ++count_;` | Creates a temporary that unlocks at the semicolon, so ++count\_ is unprotected | Name it: `std::lock_guard lk(m_);` |
 | `std::shared_ptr<Node> self() { return std::shared_ptr<Node>(this); }` | Creates a second control block, so the object is deleted twice | Inherit from `std::enable_shared_from_this<Node>` and return `shared_from_this()` |
 | `class Logger { std::thread worker_; std::mutex m_; std::deque<Msg> q_; ... }` | The thread starts before m\_ and q\_ are constructed, because members are initialised in declaration order | Declare worker\_ last |
+
 
 ---
 

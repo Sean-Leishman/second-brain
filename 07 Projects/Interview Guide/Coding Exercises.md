@@ -5,7 +5,7 @@ tags:
   - project
   - interview
 visibility: public
-summary: Overview of our own coding exercises: which to use for which level, and how they run.
+summary: Overview of the coding exercises: which to use for which level, and how they run.
 links:
   - "[[07 Projects/Interview Guide/Notes|Interview Guide]]"
 cssclasses:
@@ -20,25 +20,33 @@ cssclasses:
 
 # Coding Exercises
 
-Our own exercises, one per page. Each page gives what to say to the candidate, the starter file, our tested solution for every stage, other designs that are also correct, and what to ask at each stage. Every reference solution compiles with -Wall -Wextra -Werror and passes AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer.
+- One exercise per page: what to say, starter file, tested solution per stage, other correct designs, what to ask per stage
+- Every reference solution: -Wall -Wextra -Werror, clean under ASan, UBSan, TSan
 
-| Exercise | Use it for | Time | What it shows best |
-| --- | --- | --- | --- |
-| Timer scheduler | **Default for every level.** Stages scale from A to C | 25 min | Choosing containers for the real operations, callbacks that change state, lifetimes |
-| Object cache | Alternative, strongest on ownership and concurrency | 25 min | shared\_ptr and weak\_ptr, loading once under concurrency |
-| Event bus | Alternative, for a fresh question in a second round | 25 min | Changing a container while iterating it, RAII subscriptions |
-| Rate limiter | Alternative, lighter on C++, heavier on reasoning | 20 min | Time and memory trade-offs, knowing when state is safe to drop |
-| String interner | 10-minute warm-up, or a short exercise for level A | 10–15 min | Why storage choice matters: the dangling string\_view trap |
-| Bounded queue with close() | Second core exercise, strongest on concurrency | 25 min | Condition variables and predicates, shutdown semantics, no thread left blocked |
-| Record reader (write-ahead log) | Alternative, the most specific to a storage team | 15–20 min | Byte-level parsing done safely, checksums, torn writes after a crash |
-| Join two inputs | Alternative; ties into the Databases chain | 15–20 min | Two-pointer loops, duplicate keys, choosing hash vs sort-merge by cost |
-| Retry with backoff | Alternative, good for A–B | 15–20 min | Careful loops, time, error classification, idempotency, testable design |
-| write\_all / read\_full | Short exercise for systems CVs | 15–20 min | Short writes, EINTR, error handling, RAII files, durable file replacement |
-| Undo and redo | Alternative, strongest on design; good for SDK CVs | 20–25 min | Reversible operations, merge rules, variant vs inheritance, bounded history |
+| Exercise                        | Use it for                                            | Time      | What it shows best                                                                  |
+| ------------------------------- | ----------------------------------------------------- | --------- | ----------------------------------------------------------------------------------- |
+| Timer scheduler                 | **Default for every level.** Stages scale from A to C | 25 min    | Choosing containers for the real operations, callbacks that change state, lifetimes |
+| Object cache                    | Alternative, strongest on ownership and concurrency   | 25 min    | shared\_ptr and weak\_ptr, loading once under concurrency                           |
+| Event bus                       | Alternative, for a fresh question in a second round   | 25 min    | Changing a container while iterating it, RAII subscriptions                         |
+| Rate limiter                    | Alternative, lighter on C++, heavier on reasoning     | 20 min    | Time and memory trade-offs, knowing when state is safe to drop                      |
+| String interner                 | 10-minute warm-up, or a short exercise for level A    | 10–15 min | Why storage choice matters: the dangling string\_view trap                          |
+| Bounded queue with close()      | Second core exercise, strongest on concurrency        | 25 min    | Condition variables and predicates, shutdown semantics, no thread left blocked      |
+| Record reader (write-ahead log) | Alternative, the most specific to a storage team      | 15–20 min | Byte-level parsing done safely, checksums, torn writes after a crash                |
+| Join two inputs                 | Alternative; ties into the Databases chain            | 15–20 min | Two-pointer loops, duplicate keys, choosing hash vs sort-merge by cost              |
+| Retry with backoff              | Alternative, good for A–B                             | 15–20 min | Careful loops, time, error classification, idempotency, testable design             |
+| write\_all / read\_full         | Short exercise for systems CVs                        | 15–20 min | Short writes, EINTR, error handling, RAII files, durable file replacement           |
+| Undo and redo                   | Alternative, strongest on design; good for SDK CVs    | 20–25 min | Reversible operations, merge rules, variant vs inheritance, bounded history         |
 
-**How every exercise runs.** Read the prompt aloud, hand over the starter file with its one test, and let them build stage by stage. Ask for tests as they go. Stop each stage when it works and they can explain it, not when it's perfect. Several designs are correct for every stage, so grade the reasoning: did they choose for the operations that matter, and can they say what their choice costs?
+## How every exercise runs
+- Read the prompt aloud; hand over the starter file with its one test; build stage by stage
+- Ask for tests as they go
+- Stop a stage when it works and they can explain it, not when perfect
+- Several designs correct per stage: grade reasoning. Chose for the operations that matter? Can say what the choice costs?
 
-**Level targets.** A: stage A working, perhaps with a hint. B: stages A and B on their own. C: through stage C, asking about scale before choosing, and talking through the concurrency extension.
+## Level targets
+- **A:** stage A working, perhaps with a hint
+- **B:** stages A and B on their own
+- **C:** through stage C; asks about scale before choosing; talks through the concurrency extension
 
 ---
 

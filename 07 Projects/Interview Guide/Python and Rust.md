@@ -20,39 +20,65 @@ cssclasses:
 
 # Python and Rust
 
-Ask only if the CV lists real Python or Rust work. Ask one question, with a follow-up. Each question is chosen to connect back to C++ concepts, so it still tells you something about the C++ role.
+Only if the CV shows real Python or Rust work. One question plus a follow-up; each links back to C++ concepts.
 
-## Python (choose one)
+## Python
+*Choose one*
 
-**P1. The GIL.** "Your Python job uses 8 threads to crunch numbers, but it's no faster than 1. Why?"
+### P1 The GIL
+**Ask:** "8 threads crunching numbers in Python, no faster than 1. Why?"
+**Want to hear:**
+- GIL: one thread runs bytecode at a time
+- Instead: multiprocessing, NumPy or C extensions that release the GIL; asyncio only for I/O
 
-- **Right (the GIL lets only one thread run bytecode at a time) →** "What would you use instead?" Listen for: multiprocessing, NumPy or C extensions that release the GIL, and asyncio only for I/O. **Bonus:** credit only if unprompted. To probe, ask:
-  - **Ask:** "Is the GIL going away?"
-    - **Answer:** partly. Since Python 3.13 there's an optional free-threaded build (PEP 703) in which threads run Python code in parallel, and from 3.14 it's officially supported. It uses biased reference counting and per-object locks, costs some single-threaded speed, and C extensions must declare that they're thread-safe. The default build still has the GIL.
-    - **Leads to:** "Would you move a CPU-bound service to it today?" → only if every C extension it uses supports it; otherwise use multiprocessing.
-  - **Ask:** "Why did CPython have a GIL at all?"
-    - **Answer:** every object has a reference count that changes on almost every operation (passing an argument, putting it in a list). Making each change atomic, or giving each object a lock, slowed single-threaded code badly in earlier attempts. One global lock made reference counts, the memory allocator and C extensions safe at almost no cost, and made extensions easy to write. The price is that only one thread runs Python bytecode at a time. The GIL is released during blocking I/O and by C code such as NumPy, so I/O-bound threads still work well.
-    - **Leads to:** "So when do Python threads help?" → for I/O-bound work, and for calling C code that releases the GIL.
-- **Stuck →** "What if the threads were waiting on the network instead?"
+**Follow-ups:**
+- Right → "What would you use instead?" → as above
 
-**P2. Memory.** "How does Python know when to free an object?"
+**If stuck:** "What if the threads were waiting on the network instead?"
+**Bonus (credit only unprompted):**
+- "Is the GIL going away?" → partly: optional free-threaded build since 3.13 (PEP 703), officially supported from 3.14; biased refcounting and per-object locks; some single-thread cost; C extensions must declare thread-safety; default build keeps the GIL. **then:** "Move a CPU-bound service to it today?" → only if every C extension supports it; else multiprocessing
+- "Why did CPython have a GIL?" → refcounts change on almost every operation; atomic or per-object locking slowed single-threaded code badly in earlier attempts; one lock made refcounts, allocator and C extensions safe and cheap, extensions easy. Released during blocking I/O and by C code like NumPy. **then:** "When do Python threads help?" → I/O-bound work, and C code that releases the GIL
 
-- **Right (reference counting, plus a cycle collector) →** "How is that like shared\_ptr, and what problem do they share?" (cycles)
+### P2 Memory
+**Ask:** "How does Python know when to free an object?"
+**Want to hear:**
+- Reference counting plus a cycle collector
 
-**P3. Generators (good for data CVs).** "You need the average of a 50 GB file of numbers. How do you avoid loading it all?"
+**Follow-ups:**
+- Right → "Like shared\_ptr how, and what problem do they share?" → cycles
 
-- **Right (a generator or iterator with a running sum) →** "Pick one random line from a file of unknown length in a single pass." Listen for: reservoir sampling.
+### P3 Generators
+*Good for data CVs*
+**Ask:** "Average of a 50 GB file of numbers without loading it all?"
+**Want to hear:**
+- Generator or iterator with a running sum
 
-## Rust (choose one)
+**Follow-ups:**
+- Right → "One random line from a file of unknown length, single pass?" → reservoir sampling
 
-**R1. Ownership vs C++.** "What does the borrow checker stop that C++ lets you do?"
+## Rust
+*Choose one*
 
-- **Right (use-after-free, dangling references, and data races at compile time) →** "How does Rc\<RefCell\<T>> differ from Arc\<Mutex\<T>>?" Listen for: one is single-threaded with run-time borrow checks, the other is thread-safe with locking. That maps to shared\_ptr plus a mutex.
-- **Stuck →** "Can you have two mutable references to the same thing in Rust?"
+### R1 Ownership vs Cpp
+**Ask:** "What does the borrow checker stop that C++ lets you do?"
+**Want to hear:**
+- Use-after-free, dangling references, data races, at compile time
+- Rc\<RefCell\<T>>: single-threaded, run-time borrow checks
+- Arc\<Mutex\<T>>: thread-safe, locking; maps to shared\_ptr plus a mutex
 
-**R2. Send and Sync.** "What do Send and Sync mean, and why isn't Rc Send?" Listen for: Send means it can move to another thread, Sync means it can be shared between threads. Rc's count isn't atomic, which is the same reason shared\_ptr's count must be.
+**Follow-ups:**
+- Right → "Rc\<RefCell\<T>> vs Arc\<Mutex\<T>>?" → as above
 
-**Scoring:** note this as context only. Don't weight it against the C++ chains.
+**If stuck:** "Two mutable references to the same thing in Rust?"
+
+### R2 Send and Sync
+**Ask:** "What do Send and Sync mean, and why isn't Rc Send?"
+**Want to hear:**
+- Send: can move to another thread
+- Sync: can be shared between threads
+- Rc's count isn't atomic; same reason shared\_ptr's count must be
+
+**Scoring:** context only. Don't weight against the C++ chains.
 
 ---
 

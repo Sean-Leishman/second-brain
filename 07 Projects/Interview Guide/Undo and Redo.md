@@ -26,7 +26,7 @@ cssclasses:
 
 **Give them:** a starter file (an Editor with insert and erase working, undo and redo returning false, and a test).
 
-**Why this exercise:** stage A is a neat idea (store each edit with enough to reverse it) that most candidates reach quickly. The later stages are design decisions with no single answer: when to merge edits, how to represent them (inheritance or std::variant), and what to forget when memory runs out.
+**Why this exercise:** quick start (store each edit reversibly), then open design calls: merging, representation (inheritance or std::variant), what to forget.
 
 ## Stages and level targets
 
@@ -36,7 +36,7 @@ cssclasses:
 | B | One undo per word, not per letter | 8–15 | Stretch | Target | Quick |
 | C | Representing edits; a memory cap on history | 15–22 | — | Stretch | Target |
 
-## Stage A: two stacks
+## Stage A two stacks
 
 ```cpp
 struct Edit { bool is_insert; size_t pos; std::string s; };   // erase records the text it removed
@@ -63,16 +63,14 @@ bool redo() {
 void push_undo(Edit e) { undo_.push_back(std::move(e)); redo_.clear(); }  // a new edit ends redo
 ```
 
-**Other designs that are fine:** storing a full copy of the text after every edit (simple, but memory grows with document size × edits: ask what that costs for a 10 MB file); the command pattern with execute and undo methods.
+**Other designs (fine):** full text copy per edit (memory = size × edits; ask the cost for a 10 MB file); command pattern with execute and undo.
 
-**Traps:** an erase that doesn't record the erased text (so it can't be undone); forgetting to clear redo after a new edit; undo and redo that don't move the edit between the two stacks.
+**Traps:** erase not recording the erased text; redo not cleared on a new edit; undo/redo not moving the edit between stacks.
 
 **What to ask**
+- "Why does a new edit clear the redo stack?" → redo entries refer to text that no longer exists; would land in the wrong place; some editors keep an undo tree instead
 
-- **Ask:** "Why does a new edit clear the redo stack?"
-  - **Answer:** redo entries were recorded against a text that no longer exists; re-applying them after a different edit would put text in the wrong place. (Some editors keep an undo tree instead of discarding the branch.)
-
-## Stage B: one undo step per word
+## Stage B one undo step per word
 
 ```cpp
 void insert(size_t pos, const std::string& s) {
@@ -91,12 +89,9 @@ void insert(size_t pos, const std::string& s) {
 ```
 
 **What to ask**
+- "What should end a merge?" → stated design choice: space or punctuation; cursor move (insert not after the last); typing pause (timestamp); any other edit kind; real editors combine; **then:** "How would you group a find-and-replace of 500 matches into one undo?" → begin\_group()/end\_group() collecting one compound step
 
-- **Ask:** "What should end a merge?"
-  - **Answer:** a design choice to state: a space or punctuation, moving the cursor (an insert that isn't right after the last one), a pause in typing (a timestamp on the step), or any other kind of edit. Real editors combine several.
-  - **Leads to:** "How would you group a find-and-replace of 500 matches into one undo?" → begin\_group() and end\_group() that collect edits into one compound step.
-
-## Stage C: representing edits, and a memory cap
+## Stage C representing edits and a memory cap
 
 ```cpp
 struct Insert { size_t pos; std::string s; };
@@ -132,10 +127,7 @@ bool step(std::deque<Edit>& from, std::deque<Edit>& to, bool reverse) {
 | Cap by bytes rather than steps | Fairer when some edits are huge (pasting a 50 MB file); needs a running byte count |
 
 **What to ask**
-
-- **Ask:** "Variant or inheritance: which would you choose here?"
-  - **Answer:** the set of edit kinds is small and fixed, so a variant is simpler and avoids an allocation per keystroke. If plugins needed to add their own edit types, inheritance would be the better fit.
-  - **Leads to:** "Two people edit the same document at once. Does undo still work?" → not as written: positions shift under each other's edits. Collaborative editors transform positions (operational transformation) or use CRDTs. Talk only.
+- "Variant or inheritance: which would you choose here?" → small fixed set: variant, simpler, no allocation per keystroke; plugin-defined edit types: inheritance; **then:** "Two people edit the same document at once. Does undo still work?" → not as written: positions shift; operational transformation or CRDTs; talk only
 
 ## What good looks like
 

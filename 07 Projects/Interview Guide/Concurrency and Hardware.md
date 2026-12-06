@@ -20,103 +20,192 @@ cssclasses:
 
 # Concurrency and Hardware
 
-This chain starts at the C++ level and goes down to what the CPU does. It's the best one for low-latency CVs, and it was the biggest gap in recent senior candidates. Full model answers, down to the CPU instructions, are in [[Concurrency and Hardware|Section 12]]. The story: what a thread is (4.0), two threads share a counter (4.1–4.2), what the hardware does underneath (4.3–4.5), then threads that wait for work or for a result (4.6–4.8), and data that's mostly read (4.9).
+C++ level down to the CPU. Best chain for low-latency CVs; a common gap even for senior candidates. Model answers: [[Concurrency and Hardware|Section 12]].
+Arc: thread vs process (4.0) → shared counter (4.1–4.2) → hardware (4.3–4.5) → waiting for work or a result (4.6–4.8) → read-mostly data (4.9).
 
-**4.0 (entry step for everyone). Threads and processes.** "What's the difference between a process and a thread?"
+### 4.0 Threads and processes
+*Entry step for everyone · leads into 4.1*
+**Ask:** "What's the difference between a process and a thread?"
+**Open with:** "Four pieces of work at once: processes or threads, and what decides it?"
+**Callback to 3.1:** if the OS chain already asked "thread instead of fork?", skip to 4.1: "You said threads share memory. Let's see what that costs."
+**Want to hear:**
+- Process: own address space, open files, resources
+- Threads share all that; own stack, registers, thread-local storage only
 
-**Callback to 3.1:** if the OS chain already asked "when would you use a thread instead of fork?", skip to 4.1 with: "You said threads share memory. Let's see what that costs."
+**Follow-ups:**
+- "When threads, when processes?" → threads: parallel work on shared data, cheap create/switch; processes: isolation, crash/leak contained, cost is IPC (pipes, sockets, shared memory)
+- "Threads share memory. Danger?" → two threads changing same data at once (4.1)
+- "A thread is a lightweight process" → "Lighter how? What doesn't a thread get?"
 
-- **Right (a process has its own address space, open files and resources; threads inside one process share all of that and each has only its own stack, registers and thread-local storage) →** "When would you choose threads, and when processes?" Listen for: threads for parallel work on shared data, because sharing is just using the same memory and creating or switching them is cheap; processes for isolation, because one can crash or leak without taking the others down, at the cost of communicating through pipes, sockets or shared memory.
-  - **Then:** "Threads share memory. What's the danger?" → two threads changing the same data at once: that's 4.1.
-- **"A thread is a lightweight process" →** "Lighter in what way? What does a thread not get that a process does?"
-- **Stuck →** "Two threads in one program each set a global variable. Do they see each other's change? What about two separate programs?"
-- **Bonus:** credit only if unprompted. To probe, ask:
-  - **Ask:** "What's the difference between concurrency and parallelism?"
-    - **Answer:** concurrency is structuring a program as several tasks in progress at once, which can run on one core by switching between them; parallelism is actually running at the same instant on several cores. A web server waiting on a thousand sockets is concurrent; a matrix multiply split over 16 cores is parallel.
-    - **Leads to:** "How many threads should a CPU-bound job use?" → about one per core; more just adds switching. I/O-bound work can use many more, or an event loop.
-  - **Ask:** "What are coroutines or async/await, compared with threads?"
-    - **Answer:** many tasks share a few threads and give up the CPU at well-defined points (await), so switching costs a function call rather than a kernel context switch, and there's no preemption in the middle of your code. They suit thousands of I/O-bound tasks. A task that blocks or computes for a long time stalls everything else on its thread.
-    - **Leads to:** "How does Linux implement threads?" → with clone(), like fork, but sharing the address space and file table. The kernel schedules both as tasks (the threads vs processes follow-up in 3.1).
+**If stuck:** "Two threads each set a global. See each other's change? Two separate programs?"
+**Bonus (credit only unprompted):**
+- "Concurrency vs parallelism?" → concurrency: tasks in progress at once, possible on one core; parallelism: same instant on several cores (1000 sockets vs 16-core matmul). **then:** "Threads for CPU-bound job?" → ~one per core; I/O-bound can use more, or an event loop
+- "Coroutines/async vs threads?" → many tasks on few threads, yield at await; switch costs a function call, no preemption; suits many I/O-bound tasks; a blocking task stalls its thread. **then:** "How does Linux implement threads?" → clone(), sharing address space and file table; both scheduled as tasks (3.1)
 
-**4.1. The race.** "Two threads each add 1 to the same int a million times. What's the result?"
+### 4.1 The race
+*Leads into 4.2*
+**Ask:** "Two threads each add 1 to the same int a million times. Result?"
+**Open with:** "Would you expect it to be right?" then "How would you show it's wrong?"
+**Want to hear:**
+- Not always 2 million
+- count++ is load, add, store; they interleave
 
-- **"Not always 2 million" →** "Why?"
-  - **Right (count++ is a load, an add and a store, and they interleave) →** go to 4.2.
-- **"2 million" →** "What does count++ turn into at the CPU level?" Let them reason their way to load, add, store.
+**Follow-ups:**
+- "2 million" → "What does count++ turn into at the CPU level?" Let them reach load/add/store
 
-**4.2. The fix.** "How do you fix it?"
+**If stuck:** "What does count++ turn into at the CPU level?"
 
-- **"Mutex" →** "Can you make it faster?" Then go to the atomic branch.
-- **"Atomic" →** "Which is faster, and why?" Listen for: an atomic is a single instruction with no kernel involvement, while a contended mutex may sleep through a futex.
-- **Level A stop point:** they fix it with either one and can explain why. Bridge out.
+### 4.2 The fix
+*Level A stop point*
+**Ask:** "How do you fix it?"
+**Open with:** "Which fix at 10 million increments a second, and why?"
+**Want to hear:**
+- Mutex or atomic, with why it works
+- Atomic faster: one instruction, no kernel; contended mutex may sleep via futex
 
-**4.3. False sharing. (C-entry)** "Each thread now has its own counter, side by side in an array. It's still slow. Why?"
+**Follow-ups:**
+- "Mutex" → "Can you make it faster?" → atomic branch
+- "Atomic" → "Which is faster, and why?"
 
-- **Right (both counters sit in one 64-byte cache line, which bounces between cores) →** "Fix?" Listen for: alignas(64) or padding.
-- **Stuck →** "What's the smallest unit the cache moves between cores?"
+**Level A stop:** fixed with either and explained. Bridge out.
 
-**4.4. Atomics in hardware.** "What does fetch\_add actually do in the CPU?"
+### 4.3 False sharing
+*C-entry*
+**Ask:** "Each thread now has its own counter, side by side in an array. Still slow. Why?"
+**Open with:** "How would you prove that's the cause?"
+**Want to hear:**
+- Both counters in one 64-byte cache line; line bounces between cores
+- Fix: alignas(64) or padding
 
-**Callback to 4.2:** "You fixed the race with an atomic. What does fetch\_add actually do in the CPU?" If they used a mutex: "A mutex is built on an atomic too. What does that atomic do in the CPU?"
+**If stuck:** "Smallest unit the cache moves between cores?"
 
-- **Right →** cache coherence (MESI): the core takes the line in exclusive state and runs a locked instruction (lock xadd on x86), so no other core can step in. Contended atomics are slow because the line keeps moving between cores.
-  - Then ask: "There's no fetch\_max. How would you build an atomic max?" Listen for: a compare-and-swap loop using compare\_exchange\_weak.
-- **Partly ("it locks the bus") →** "Modern CPUs lock the cache line, not the bus. What protocol keeps caches in agreement?"
-- **Stuck →** "Each core has its own cache. How do they agree on a value?"
+### 4.4 Atomics in hardware
+*Leads into 4.5*
+**Ask:** "What does fetch\_add actually do in the CPU?"
+**Open with:** "Atomic counter, still slow with 16 threads. Why, and what would you try?"
+**Callback to 4.2:** "You fixed the race with an atomic. What does fetch\_add do in the CPU?" (mutex users: "A mutex is built on an atomic. What does that atomic do?")
+**Want to hear:**
+- Cache coherence (MESI); core takes line exclusive
+- Locked instruction (lock xadd on x86); no other core steps in
+- Contended atomics slow: line keeps moving between cores
 
-**4.5. Memory ordering (level C).** "Thread A writes some data, then sets ready = true. Thread B sees ready. Is the data guaranteed to be visible?"
+**Follow-ups:**
+- "No fetch\_max. Build an atomic max?" → CAS loop with compare\_exchange\_weak
+- "It locks the bus" → "Modern CPUs lock the cache line. What protocol keeps caches agreeing?"
 
-**Callback to 4.4:** "An atomic makes one variable safe. Now there are two: the data, and a flag saying it's ready."
+**If stuck:** "Each core has its own cache. How do they agree on a value?"
 
-- **Right →** only with release on the store and acquire on the load (or seq\_cst). Relaxed only guarantees atomicity. **Bonus:** credit only if unprompted. To probe, ask:
-  - **Ask:** "Would the relaxed version actually fail on your laptop?"
-    - **Answer:** on an x86 laptop, rarely, because of the hardware: x86 uses total store order, so it never reorders a store with an earlier store, or a load with an earlier load, and a reader that sees ready = true also sees the data. It's still a bug, because the compiler may reorder or cache relaxed accesses. ARM and POWER can reorder both, so on an Apple M-series laptop or an ARM server it really fails. Release and acquire cost nothing extra on x86 (plain mov instructions) and use stlr and ldar on ARM.
-    - **Leads to:** "How do you test for this kind of bug?" → ThreadSanitizer, running the tests on ARM machines too, and stress or litmus tests like the one in [[Concurrency and Hardware|Section 12]].
-- **Stuck →** "Can the compiler or CPU reorder those two writes?"
+### 4.5 Memory ordering
+*Level C*
+**Ask:** "A writes data, then ready = true. B sees ready. Is the data guaranteed visible?"
+**Open with:** "A fills a buffer, sets a flag; B sees flag, reads buffer, occasionally garbage. How, and fix?"
+**Callback to 4.4:** "An atomic makes one variable safe. Now there are two: the data and a ready flag."
+**Want to hear:**
+- Only with release store + acquire load (or seq\_cst)
+- Relaxed guarantees atomicity only
 
-**4.6. Waiting (alternate, leads into the logger or a queue).** "How does a worker thread sleep until there's work, without spinning?"
+**If stuck:** "Can the compiler or CPU reorder those two writes?"
+**Bonus (credit only unprompted):**
+- "Would relaxed fail on your laptop?" → x86 rarely: TSO, no store-store or load-load reordering; still a bug, compiler may reorder/cache relaxed; ARM/POWER reorder both, really fails on M-series or ARM server; release/acquire are plain mov on x86, stlr/ldar on ARM. **then:** "How to test for it?" → ThreadSanitizer, run tests on ARM, stress/litmus tests as in [[Concurrency and Hardware|Section 12]]
 
-**Callback to 4.2:** "With your mutex, a thread waits for a lock. Now a thread has to wait for work instead."
+### 4.6 Waiting
+*Alternate · leads into the logger or a queue*
+**Ask:** "How does a worker sleep until there's work, without spinning?"
+**Open with:** "Worker idle mostly, must react within 1 ms. How should it wait; trade-offs?"
+**Callback to 4.2:** "With your mutex a thread waits for a lock. Now it waits for work."
+**Want to hear:**
+- Condition variable with a predicate
+- Predicate because: spurious wakeups; notify before the wait starts
 
-- **Right →** a condition variable with a predicate. Then ask: "Why the predicate?" Listen for: spurious wakeups, and a notify that fires before the thread starts waiting.
-- **Level C: "Readers far outnumber writers. What would you use?"** Listen for: shared\_mutex, a seqlock, RCU, double-buffered snapshots, or sharding by symbol so there's nothing to share.
+**Follow-ups:**
+- Level C: "Readers far outnumber writers?" → shared\_mutex, seqlock, RCU, double-buffered snapshots, or shard by symbol
 
-**4.7. Deadlock (alternate).** "Two threads each need two locks. What can go wrong, and how do you prevent it?" Listen for: a fixed lock order, std::scoped\_lock, and no callbacks while holding a lock.
+### 4.7 Deadlock
+*Alternate*
+**Ask:** "Two threads each need two locks. What can go wrong; how to prevent it?"
+**Open with:** "Service froze, every thread stuck; two threads each needed two locks. What happened; design so it can't recur?"
+**Want to hear:**
+- Fixed lock order
+- std::scoped\_lock
+- No callbacks while holding a lock
 
-**4.8. Waiting for a result (alternate, leads into the object cache exercise).** "Thread A starts a slow load. Threads B and C need the same result. How do they wait for it without loading it again?"
+### 4.8 Waiting for a result
+*Alternate · leads into the object cache exercise*
+**Ask:** "A starts a slow load; B and C need the same result. How do they wait without reloading?"
+**Open with:** "What if the load fails? What do B and C see?"
+**Want to hear:**
+- Future: A holds a promise, B and C wait on a shared future
+- Or mutex + condition variable + "done" flag
+- Load throws: promise.set\_exception, every waiter's get() rethrows
+- Remove the "loading" marker so a later call retries
 
-- **Right (a future: A holds a promise, and B and C wait on a shared future; or a mutex, a condition variable and a "done" flag) →** "What if A's load throws?" Listen for: promise.set\_exception, so every waiter's get() rethrows the error, and removing the "loading" marker so a later call can try again.
-- **"Each thread loads it" →** "The load takes a second and 100 threads ask at once. What does the database see?" (100 identical queries at once: a thundering herd)
-- **Stuck →** "How could A tell the others 'it's ready, here it is'?"
-- **Bonus:** credit only if unprompted. To probe, ask:
-  - **Ask:** "What's the difference between std::future and std::shared\_future?"
-    - **Answer:** a future is move-only and can be read once: get() moves the value out. A shared\_future can be copied, and every copy's get() returns a reference to the same stored value, so many threads can wait on one result. std::async returns a future; promise.get\_future().share() gives a shared\_future.
-    - **Leads to:** "Does a future's destructor ever block?" → yes: a future returned by std::async blocks in its destructor until the task finishes, which surprises people who ignore the return value.
+**Follow-ups:**
+- "Each thread loads it" → "1 s load, 100 threads at once. What does the DB see?" → 100 identical queries: thundering herd
 
-**4.9. Readers and writers (alternate).** "A table is read by many threads all the time and updated rarely. With a plain mutex, readers queue behind each other. What would you use?"
+**If stuck:** "How could A tell the others 'it's ready, here it is'?"
+**Bonus (credit only unprompted):**
+- "future vs shared\_future?" → future move-only, get() once, moves value out; shared\_future copyable, every get() returns ref to same value; std::async returns future, promise.get\_future().share() gives shared\_future. **then:** "Does a future's destructor ever block?" → yes, std::async's future blocks until the task finishes
 
-**Callback to 4.2:** "Your mutex lets one thread in at a time, but most of these threads only read."
+### 4.9 Readers and writers
+*Alternate*
+**Ask:** "Table read constantly by many threads, rarely updated. Plain mutex queues readers. What instead?"
+**Open with:** "Updates now every millisecond. Does your choice hold?"
+**Callback to 4.2:** "Your mutex lets one thread in at a time, but most threads only read."
+**Want to hear:**
+- Readers-writer lock: std::shared\_mutex, many shared\_lock or one unique\_lock
+- Writer can starve if readers keep arriving (implementation-dependent)
+- shared\_mutex is itself a shared counter; line bounces under heavy reading
+- Lock-free reads: copy-on-write snapshots, writer swaps pointer (std::atomic\<std::shared\_ptr>)
+- Readers keep their snapshot; old version freed when last reader lets go; cost is a full copy per write
 
-- **Right (a readers-writer lock, std::shared\_mutex: many readers holding shared\_lock at once, or one writer holding unique\_lock) →** "Can a writer starve?" Listen for: yes, if readers keep arriving, depending on the implementation. Also, a shared\_mutex is itself a shared counter, so under heavy reading its cache line bounces between cores.
-  - **Then:** "Can readers avoid locking altogether?" Listen for: copy-on-write snapshots. The writer builds a new copy and publishes it by swapping a pointer (std::atomic\<std::shared\_ptr>); readers load the pointer and use their snapshot; an old version is freed when its last reader lets go. The cost is a full copy per write.
-- **Stuck →** "Do two readers ever need to block each other?"
-- **Bonus:** credit only if unprompted. To probe, ask:
-  - **Ask:** "Is std::atomic\<std::shared\_ptr> actually lock-free?"
-    - **Answer:** usually not. The standard allows a lock, and the main standard libraries use a tiny internal one (is\_lock\_free() returns false). It's held only for a pointer swap, so readers still never wait for a writer's copy. Truly lock-free schemes use RCU, hazard pointers or epoch-based reclamation.
-    - **Leads to:** "What does the Linux kernel use for read-mostly data?" → RCU: readers take no locks at all; a writer publishes a new version and waits for a grace period, until every reader that might hold the old version has finished, before freeing it.
+**Follow-ups:**
+- "Can a writer starve?" / "Can readers avoid locking altogether?" → bullets 2–5 above
 
-**Bridges out:** to coding, "Let's build something that waits for work: the timer scheduler, which ends with a worker thread." To storage ([[Storage Engines|Section 2]]), "Your memtable has one flusher and many writers. Which of these apply?"
+**If stuck:** "Do two readers ever need to block each other?"
+**Bonus (credit only unprompted):**
+- "Is std::atomic\<std::shared\_ptr> lock-free?" → usually not; main stdlibs use a tiny internal lock (is\_lock\_free() false), held only for the swap; truly lock-free: RCU, hazard pointers, epochs. **then:** "Kernel's read-mostly scheme?" → RCU: readers lock-free; writer publishes new version, waits a grace period before freeing old
+
+### 4.10 Sizing a thread pool
+*New · alternate, level A–B*
+**Ask:** "How many threads should a worker pool have?"
+**Open with:** "Your service runs jobs on a pool of 200 threads on an 8-core box. Good choice?"
+**Want to hear:**
+- CPU-bound: about one per core; more adds context switches and cache thrashing
+- I/O-bound: more threads, or async I/O so threads don't block
+- Separate pools so blocking work can't starve CPU work
+- Measure: throughput and latency against pool size
+
+**If stuck:** "While a thread waits on disk, what is its core doing?"
+**Bonus (credit only unprompted):**
+- "Unbounded job queue in front of the pool?" → memory grows under overload; bound it and push back (leads into [[Bounded Queue]])
+
+### 4.11 Lock-free and ABA
+*New · alternate, level C*
+**Ask:** "You write a lock-free stack with compare-and-swap on the head pointer. What can go wrong?"
+**Open with:** "A colleague replaced a mutex with a lock-free stack. What would you check in review?"
+**Want to hear:**
+- ABA: head popped and re-pushed between your read and CAS; CAS succeeds on stale state
+- Fixes: tagged pointer or counter with double-width CAS
+- Real difficulty is freeing nodes: hazard pointers, epoch-based reclamation, RCU
+- Lock-free is not automatically faster; contended CAS still bounces the cache line (4.4)
+- Benchmark against a mutex first
+
+**If stuck:** "Thread A reads head = X. Before its CAS, X is popped, freed and a new node gets the same address. What does the CAS see?"
+
+**Bridges out:**
+- To coding: "Let's build something that waits for work: the timer scheduler, which ends with a worker thread."
+- To storage ([[Storage Engines|Section 2]]): "Your memtable has one flusher and many writers. Which of these apply?"
 
 ---
 
-# Model answers: CPU level
+# Model answers CPU level
 
-This section gives the strong answers to topics that even experienced candidates often can't explain: atomics, mutexes, cache coherence and memory barriers at the CPU level, plus binary parsing, padding, endianness and std::map. Interviewers can use it to judge answers to [[Concurrency and Hardware|Section 4]]. I checked the instruction mappings against clang's output for x86-64 and ARMv8, and measured the numbers on an Intel Core i5-14400 (16 threads). Treat the timings as orders of magnitude. They vary between machines and runs.
+Strong answers to what even experienced candidates often can't explain; use to judge [[Concurrency and Hardware|Section 4]]. Instruction mappings checked against clang (x86-64, ARMv8); numbers measured on Intel Core i5-14400 (16 threads). Timings are orders of magnitude only.
 
-## 12.1 Caches and coherence: what the hardware does
+## 12.1 Caches and coherence
 
-- Each core has private L1 and L2 caches, and the cores share an L3. Data moves between them in **64-byte cache lines**, never single variables.
-- A **coherence protocol** keeps every core's copy of a line consistent. The textbook one is **MESI**. Intel uses a variant called MESIF and AMD uses MOESI, but the idea is the same.
+- Private L1/L2 per core, shared L3; data moves in **64-byte cache lines**, never single variables
+- **Coherence protocol** keeps copies consistent: textbook **MESI**; Intel MESIF, AMD MOESI
 
 | State | Meaning | Can read | Can write without asking other cores |
 | --- | --- | --- | --- |
@@ -125,17 +214,19 @@ This section gives the strong answers to topics that even experienced candidates
 | Shared | Several cores have read-only copies | Yes | No: must invalidate the others first |
 | Invalid | Not present or out of date | No | No |
 
-- **A write to a Shared or Invalid line** sends a "read for ownership" request. Every other core's copy becomes Invalid, and the writer waits for their acknowledgements before the line is Modified in its cache.
-- **This is why contention is slow.** When two cores keep writing the same line, it moves back and forth between them ("cache-line ping-pong"), and each transfer costs tens of nanoseconds instead of about 1 ns for an L1 hit.
-- **Strong answer includes:** cache lines, MESI or a named variant, invalidation on write, and that the cost comes from moving lines between cores, not from "locking memory".
+- **Write to Shared/Invalid line:** read-for-ownership; others go Invalid; writer waits for acks, then Modified
+- **Why contention is slow:** line ping-pongs between cores; tens of ns per transfer vs ~1 ns L1 hit
+- **Strong answer:** cache lines, MESI or variant, invalidation on write, cost is moving lines, not "locking memory"
 
-## 12.2 Atomics: what fetch\_add actually does
+## 12.2 Atomics what fetch add does
 
-- **On x86, a read-modify-write is a lock-prefixed instruction:** `lock xadd` for fetch\_add and `lock cmpxchg` for compare\_exchange. The core gets the line in Modified state and holds it for the whole read-modify-write, so no other core can take the line in between. This is a **cache lock**, not a bus lock. A real bus lock only happens for an atomic that is misaligned across two cache lines, and it's very slow.
-- **On x86, even a relaxed fetch\_add uses `lock xadd`.** Relaxed ordering doesn't make it cheaper on x86, though it does on ARM.
-- **On ARMv8,** a read-modify-write is a load-exclusive/store-exclusive loop (`ldxr` and `stxr`, retried if another core touched the line in between), or a single LSE instruction (`ldaddal`) on ARMv8.1 and later. This is why compare\_exchange\_weak exists: on load-exclusive/store-exclusive machines it can fail spuriously, which is fine inside a loop.
-- **An aligned atomic load or store of 8 bytes or less is a plain `mov` on x86.** The hardware already makes it indivisible. What std::atomic adds is that the compiler can't tear it, cache it in a register or reorder it, plus whatever ordering you ask for.
-- **Atomic max** (no fetch\_max before C++26) is a compare-and-swap loop. compare\_exchange\_weak reloads `cur` on failure, so the loop checks again:
+- **x86 RMW = lock-prefixed instruction:** `lock xadd` (fetch\_add), `lock cmpxchg` (compare\_exchange); line held Modified for the whole RMW
+- **Cache lock, not bus lock;** bus lock only for misaligned atomic across two lines, very slow
+- **x86 relaxed fetch\_add is still `lock xadd`;** relaxed is cheaper on ARM, not x86
+- **ARMv8:** `ldxr`/`stxr` loop (retry if line touched), or LSE `ldaddal` on ARMv8.1+
+- Hence compare\_exchange\_weak: may fail spuriously on LL/SC machines, fine in a loop
+- **Aligned load/store ≤ 8 bytes is plain `mov` on x86;** std::atomic adds no tearing, no register caching, no reordering, plus requested ordering
+- **Atomic max** (no fetch\_max before C++26): CAS loop; compare\_exchange\_weak reloads `cur` on failure:
 
 ```cpp
 void AtomicMax(std::atomic<int64_t>& mx, int64_t v) {
@@ -144,11 +235,11 @@ void AtomicMax(std::atomic<int64_t>& mx, int64_t v) {
 }
 ```
 
-## 12.3 Store buffers: why reordering happens
+## 12.3 Store buffers
 
-- **A store doesn't go straight to the cache.** It goes into the core's **store buffer**, and the core carries on without waiting to get ownership of the line. The store becomes visible to other cores only when it drains to L1.
-- **The core's own later loads see their own buffered stores** (store forwarding), but other cores don't see them yet.
-- **The result is store-to-load reordering.** In the code below, each thread's load can run before its own earlier store is visible to the other thread, so both can read 0. That's impossible under the naive "one instruction at a time" model.
+- **Stores go into the core's store buffer,** core continues without waiting for ownership; visible to others only after draining to L1
+- **Own later loads see buffered stores** (store forwarding); other cores don't
+- **Result: store-to-load reordering;** below, both loads can read 0, impossible in the naive model
 
 ```mermaid
 flowchart LR
@@ -167,7 +258,7 @@ flowchart LR
   SB2 -. drains later .-> CACHE
 ```
 
-Each core's store sits in its own buffer while its next load reads the cache, so both loads see the old value.
+Each core's store sits in its buffer while its next load reads the cache, so both see the old value.
 
 ```cpp
 // x = y = 0 at the start
@@ -183,11 +274,11 @@ r1 = y.load(order);     r2 = x.load(order);
 | release store, acquire load | 5 to 24,606 |
 | seq\_cst | 0 in every run |
 
-- **Release and acquire don't prevent this.** They only order a store with *earlier* operations and a load with *later* ones. Only seq\_cst, or a full fence, stops a store being passed by a later load.
-- **x86 uses total store order (TSO):** store-to-load is the only reordering the hardware does. **ARM and POWER are weaker**, and can also reorder load-load, load-store and store-store. That's why code that "works on x86" breaks on ARM.
-- **The compiler reorders too.** Without atomics or fences, it may move or remove memory accesses. `volatile` is not a fix, because it gives no ordering between threads and no atomicity.
+- **Release/acquire don't prevent it:** they order a store with *earlier* ops, a load with *later* ones; only seq\_cst or a full fence stops it
+- **x86 TSO:** store-to-load is the only hardware reordering; **ARM/POWER** also reorder load-load, load-store, store-store; why "works on x86" breaks on ARM
+- **Compiler reorders too;** `volatile` is no fix: no inter-thread ordering, no atomicity
 
-## 12.4 Memory orders and barriers, down to the instructions
+## 12.4 Memory orders and barriers down to the instructions
 
 | C++ operation | Guarantee | x86-64 | ARMv8 |
 | --- | --- | --- | --- |
@@ -200,24 +291,25 @@ r1 = y.load(order);     r2 = x.load(order);
 | seq\_cst fence | Full barrier | `lock or [rsp], 0` (current gcc and clang; older compilers emit `mfence`) | `dmb ish` |
 | acq\_rel fence | Acquire plus release | No instruction, compiler barrier only | `dmb ish` |
 
-- **On x86, acquire and release are free.** They compile to plain `mov`, and only stop the compiler from reordering. The expensive one is a **seq\_cst store**, because it has to drain the store buffer.
-- **On ARM, every ordering is a real instruction,** so choosing the weakest correct order matters more.
-- **The pattern to know is release/acquire publishing:** write the data, then do a release store of `ready = true`. A reader that sees `ready == true` through an acquire load is guaranteed to see the data. This is how a single-producer, single-consumer queue, shared\_ptr's count and mutexes all work.
-- **Strong answer includes:** what the store buffer is, that x86 only reorders store-to-load, that acquire/release is free on x86 but seq\_cst stores aren't, and naming `lock` / `mfence` / `ldar` / `stlr` / `dmb`.
+- **x86: acquire/release free** (plain `mov`, compiler barrier only); **seq\_cst store expensive**, drains store buffer
+- **ARM: every ordering is a real instruction;** weakest correct order matters more
+- **Release/acquire publishing:** write data, release-store `ready = true`; acquire-load seeing `ready == true` sees the data
+- Same pattern underlies SPSC queues, shared\_ptr's count, mutexes
+- **Strong answer:** store buffer, x86 only reorders store-to-load, acq/rel free on x86 but seq\_cst stores not, names `lock` / `mfence` / `ldar` / `stlr` / `dmb`
 
 ## 12.5 How a mutex works
 
-- **On Linux, std::mutex is a pthread mutex built on a futex** (a "fast userspace mutex"). The lock is an integer in your own memory: 0 means unlocked, 1 locked, and 2 locked with waiters.
-- **Uncontended lock:** one compare-and-swap from 0 to 1 (`lock cmpxchg`) entirely in user space, with no system call. **Unlock:** one atomic exchange back to 0. An uncontended mutex therefore costs about the same as one atomic (see the table in 12.6).
-- **Contended lock:** the thread sets the state to 2 and calls futex(FUTEX\_WAIT), so the kernel puts it to sleep. Unlock sees the 2 and calls futex(FUTEX\_WAKE) to wake a waiter. Those system calls and context switches are where the cost comes from.
-- **Ordering:** lock is an acquire and unlock is a release. That's why writes made inside a critical section are visible to the next thread that takes the lock. It's the same publishing pattern as in 12.4.
-- **Spinlock vs mutex:** spinning (with the `pause` instruction) wins only when the critical section is a handful of instructions and threads have their own cores. With more threads than cores, a spinning thread can burn its whole time slice waiting for a thread that isn't running.
-- **When to use a mutex over atomics:** when an invariant spans several variables (for example, a price and its timestamp together). Atomics only protect one variable at a time.
-- **Strong answer includes:** futex, user-space fast path, syscall only under contention, acquire on lock and release on unlock, and that contention is the real cost, not the mutex itself.
+- **Linux std::mutex = pthread mutex on a futex;** integer in your memory: 0 unlocked, 1 locked, 2 locked with waiters
+- **Uncontended lock:** one CAS 0→1 (`lock cmpxchg`) in user space, no syscall; **unlock:** atomic exchange to 0; costs ~one atomic (12.6)
+- **Contended:** set 2, futex(FUTEX\_WAIT) sleeps; unlock sees 2, futex(FUTEX\_WAKE); syscalls and context switches are the cost
+- **Ordering:** lock = acquire, unlock = release; critical-section writes visible to next locker (12.4 pattern)
+- **Spinlock vs mutex:** spin (`pause`) only for a few instructions with threads on own cores; oversubscribed, spinner burns its slice waiting on a descheduled thread
+- **Mutex over atomics:** invariant spans several variables (price + timestamp); atomics protect one
+- **Strong answer:** futex, user-space fast path, syscall only under contention, acquire/release, contention is the cost
 
 ## 12.6 Measured costs and false sharing
 
-These are from 4 threads each doing 10 million increments on the i5-14400, as the median of 3 runs. ns/op is total wall time divided by all 40 million increments.
+4 threads × 10 million increments, i5-14400, median of 3. ns/op = wall time / 40 million.
 
 | Setup | Wall time | ns per increment |
 | --- | --- | --- |
@@ -229,21 +321,25 @@ These are from 4 threads each doing 10 million increments on the i5-14400, as th
 | 4 threads, own atomic counter each, all in one cache line (false sharing) | 263 ms | 6.6 |
 | 4 threads, own atomic counter each, padded to 64 bytes | 56 ms | 1.4 |
 
-- **False sharing:** the threads never touch each other's counters, but the counters share a 64-byte line, so the line bounces between cores as if they did. Padding gave a 4.7x speedup here.
-- **Fix:** `struct alignas(64) Counter { std::atomic<long> v; };`, or `std::hardware_destructive_interference_size`. Some code pads to 128 bytes, because Intel's prefetcher fetches lines in pairs.
-- **The best fix is not sharing at all:** per-thread counters, summed when someone reads the total.
+- **False sharing:** counters never shared but same 64-byte line bounces; padding gave 4.7x here
+- **Fix:** `struct alignas(64) Counter { std::atomic<long> v; };` or `std::hardware_destructive_interference_size`; some pad to 128 (Intel prefetches line pairs)
+- **Best fix: don't share;** per-thread counters, summed on read
 
 ## 12.7 The other gaps from the feedback
 
-**Reading binary data.** Open with `std::ifstream f(path, std::ios::binary)` and read with `f.read(reinterpret_cast<char*>(buf), n)`. A short final record leaves `f.gcount() < n`, which means the file is truncated, so report it rather than parsing garbage.
+**Reading binary data**
+- `std::ifstream f(path, std::ios::binary)`, `f.read(reinterpret_cast<char*>(buf), n)`
+- `f.gcount() < n` on last record = truncated file; report, don't parse garbage
 
-**Padding.** `struct { char type; int64_t price; uint32_t qty; }` is 24 bytes in memory but 13 on the wire, because each field is aligned to its size. In order of preference:
+**Padding:** `struct { char type; int64_t price; uint32_t qty; }` is 24 bytes in memory, 13 on the wire (fields aligned to size). Preference order:
+1. **memcpy field by field** from known offsets: portable, no alignment/aliasing issues; strong candidates reach here first
+2. **Reorder fields largest to smallest** in own structs; doesn't match a fixed wire format
+3. **`#pragma pack(1)` / `__attribute__((packed))`:** exact match; unaligned access, member pointers/references unsafe
 
-1. **Parse field by field with memcpy** from known offsets. This is portable, has no alignment or aliasing problems, and is what a strong candidate reaches for first.
-2. **Reorder fields from largest to smallest** in your own structs to reduce padding. This doesn't help match a fixed wire format.
-3. **`#pragma pack(1)` or `__attribute__((packed))`** matches the wire exactly. The costs: unaligned accesses, and taking a pointer or reference to a member is unsafe.
-
-**Endianness.** x86 and most ARM systems are little-endian. Network protocols and many exchange feeds are big-endian. Convert with `std::byteswap` (C++23), `be64toh`, or `ntohl`. Asking "what byte order is the feed?" unprompted is a senior signal.
+**Endianness**
+- x86 and most ARM little-endian; network protocols and many exchange feeds big-endian
+- Convert: `std::byteswap` (C++23), `be64toh`, `ntohl`
+- Asking "what byte order is the feed?" unprompted = senior signal
 
 ```cpp
 // Read a big-endian integer from raw bytes, portably and without alignment issues.
@@ -261,19 +357,21 @@ Tick Parse(const unsigned char* p) {
 }
 ```
 
-**std::map.** `m[key]` inserts a default value when the key is missing, so it can't be used on a const map and silently grows the map on lookups. Use `find` or `contains` (C++20) to look up without inserting. `map` is a red-black tree: sorted, O(log n), iterators stay valid. `unordered_map` is a hash table: O(1) on average, unordered, and a rehash invalidates iterators.
+**std::map**
+- `m[key]` inserts default if missing: not on const map, grows map on lookup; use `find` / `contains` (C++20)
+- `map`: red-black tree, sorted, O(log n), iterators stay valid
+- `unordered_map`: hash table, O(1) average, unordered, rehash invalidates iterators
 
-**Sorted vs arrival order.** You don't have to choose. Keep prices in arrival order in a vector, and keep a separate sorted structure or running min/max for the queries that need it. Choose based on the queries.
+**Sorted vs arrival order:** no need to choose; vector in arrival order plus separate sorted structure or running min/max; driven by the queries.
 
-**Parallel price store, strongest answers first:**
+**Parallel price store, strongest first:**
+1. **Shard by symbol:** each thread owns its data, nothing shared
+2. **std::shared\_mutex:** one writer, many readers; watch for writer starvation
+3. **Seqlock** for small hot values: writer bumps sequence before and after; readers retry if odd or changed; readers never block writer
+4. **Snapshots:** writer publishes new immutable version via `std::atomic<std::shared_ptr<T>>` (C++20); readers load and read lock-free
+5. **Atomic min/max** for running stats, CAS loop from 12.2
 
-1. **Shard by symbol** so each thread owns its data and nothing is shared.
-2. **std::shared\_mutex** for one writer and many readers, while watching for writers waiting forever behind a stream of readers.
-3. **A seqlock** for small, frequently read values. The writer increments a sequence number before and after writing. Readers retry if the number was odd or changed while they read. Readers never block the writer.
-4. **Snapshots:** the writer builds a new immutable version and publishes it with `std::atomic<std::shared_ptr<T>>` (C++20). Readers load the pointer and read without locking.
-5. **Atomic min/max** for running statistics, using the compare-and-swap loop in 12.2.
-
-The atomic max and the parser were tested together: 8 threads under ThreadSanitizer, plus a file with a truncated final record, under AddressSanitizer and UndefinedBehaviorSanitizer.
+Tested: atomic max + parser, 8 threads under ThreadSanitizer, plus a truncated-final-record file under AddressSanitizer and UndefinedBehaviorSanitizer.
 
 ---
 

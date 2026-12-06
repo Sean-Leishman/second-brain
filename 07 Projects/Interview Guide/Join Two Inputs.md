@@ -26,7 +26,7 @@ cssclasses:
 
 **Give them:** a starter file (Row and Joined structs, an empty Join, and a test with unique keys).
 
-**Why this exercise:** stage A is a two-pointer loop anyone can start; stage B (duplicate keys on both sides) catches most people; stage C asks them to choose an algorithm by its costs. It's how databases actually join, so it connects the coding to 6.2–6.5.
+**Why this exercise:** easy two-pointer start, duplicates catch most people, then choosing an algorithm by cost; how databases join (6.2–6.5).
 
 ## Stages and level targets
 
@@ -37,7 +37,7 @@ cssclasses:
 | C | Unsorted inputs: hash join | 12–18 | — | Stretch | Target |
 | Extension | Left outer join; which algorithm when | Spare time | — | Talk | Talk |
 
-## Stage A: merge join, unique keys
+## Stage A merge join unique keys
 
 ```cpp
 std::vector<Joined> Join(const std::vector<Row>& l, const std::vector<Row>& r) {
@@ -52,15 +52,12 @@ std::vector<Joined> Join(const std::vector<Row>& l, const std::vector<Row>& r) {
 }
 ```
 
-**Other designs that are fine:** a nested loop (O(n×m): correct, then ask "both are sorted: can you do better?"); binary-searching each left key in the right input (O(n log m), good when one side is tiny).
+**Other designs (fine):** nested loop (O(n×m); then ask "both are sorted: can you do better?"); binary-search each left key in the right (O(n log m), one side tiny).
 
 **What to ask**
+- "What does this cost?" → O(n + m), pointers only move forward; constant memory beyond output; **then:** "Now a key appears twice on the left and three times on the right. What does your code output?" → stage B
 
-- **Ask:** "What does this cost?"
-  - **Answer:** O(n + m): each step moves one pointer forward, and neither ever goes back. Memory beyond the output is constant.
-  - **Leads to:** "Now a key appears twice on the left and three times on the right. What does your code output?" → stage B.
-
-## Stage B: duplicate keys on both sides
+## Stage B duplicate keys on both sides
 
 **Say:** "Keys can repeat in both inputs. A join returns every combination."
 
@@ -75,15 +72,12 @@ i = i_end;
 j = j_end;
 ```
 
-**Traps:** advancing both pointers after one match (outputs one pair instead of six); advancing only one side and rescanning without resetting the other; an off-by-one at the end of a run.
+**Traps:** advancing both pointers after one match (one pair instead of six); advancing one side and rescanning without resetting the other; off-by-one at run end.
 
 **What to ask**
+- "Two runs of 10,000 equal keys each. How big is the output?" → 100 million rows; output can dwarf inputs; why databases estimate join sizes before planning; **then:** "How would you return results without holding them all in memory?" → iterator or callback per row, streaming
 
-- **Ask:** "Two runs of 10,000 equal keys each. How big is the output?"
-  - **Answer:** 100 million rows: a join's output can be much bigger than its inputs. That's why databases estimate join sizes before choosing a plan.
-  - **Leads to:** "How would you return results without holding them all in memory?" → an iterator or a callback per row, streaming them out.
-
-## Stage C: hash join for unsorted inputs
+## Stage C hash join for unsorted inputs
 
 **Say:** "Now the inputs arrive in any order."
 
@@ -105,17 +99,14 @@ std::vector<Joined> HashJoin(const std::vector<Row>& l, const std::vector<Row>& 
 }
 ```
 
-**Other designs:** sort both inputs then merge join (O(n log n), but the output comes out sorted and memory can stay small using an external sort); std::unordered\_multimap for the table.
+**Other designs:** sort both then merge (O(n log n); sorted output, small memory with external sort); std::unordered\_multimap for the table.
 
 **What to ask**
+- "Hash join or sort then merge: how do you choose?" → hash: O(n + m), smaller side in memory; sort-merge: O(n log n), little memory, sorted output, free if already sorted (index, sorted files); neither fits: grace hash join, external sort; **then:** "Why build the table on the smaller side?" → memory ∝ build side; probe streams the bigger one
 
-- **Ask:** "Hash join or sort then merge: how do you choose?"
-  - **Answer:** hash join is O(n + m) and needs the smaller side in memory. Sort-merge costs O(n log n) to sort but needs little memory, produces sorted output, and is free if the inputs are already sorted (an index, or files sorted by key). If neither fits in memory, both have disk-based versions (grace hash join, external sort).
-  - **Leads to:** "Why build the table on the smaller side?" → memory is proportional to the build side, and probing is a streaming pass over the bigger one.
+## Extension left outer join
 
-## Extension: left outer join
-
-"Keep left rows that have no match, with an empty right value." Listen for: std::optional for the right side, and emitting the left row when its run on the right is empty. Then: "Which join does SQL use for a query with WHERE on an indexed column?" → often a nested-loop join using the index: for each row on one side, an index lookup on the other.
+- "Keep left rows that have no match, with an empty right value." → std::optional right side; emit left row when its right run is empty; **then:** "Which join does SQL use for a query with WHERE on an indexed column?" → often index nested-loop: per row on one side, index lookup on the other
 
 ## What good looks like
 

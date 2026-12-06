@@ -6,7 +6,7 @@ tags:
   - interview
 visibility: public
 status: Active
-summary: Branching interview script for C++ roles on a data-infrastructure team, all levels.
+summary: Branching interview script for C++ roles on the time-series DB team, all levels.
 links:
   - "[[Storage Engines]]"
   - "[[OS and Linux]]"
@@ -30,12 +30,14 @@ cssclasses:
 
 ## Overview
 
-Branching interview for C++ candidates at every level on a team that builds data infrastructure (storage, middleware, databases). Every chain has entry levels A/B/C and branches on the candidate's answers and CV.
+- C++ candidates, every level; team builds data infrastructure (storage, middleware, databases)
+- Every chain has entry levels A/B/C and branches on answers and CV
 
 ## Notes in this project
 
 | Note | Guide sections | What's in it |
 | --- | --- | --- |
+| [[Interview Process — Short Version]] | All | The process on one page: prepare, discuss rather than quiz, calibrate by experience, write up |
 | [[Quick Script]] | All | The whole interview (no coding) on one page, for use in the room |
 | [[Storage Engines]] | 2 | Storage engines and distributed data chain (always run) |
 | [[OS and Linux]] | 3 | ./app to segfault chain |
@@ -49,15 +51,16 @@ Branching interview for C++ candidates at every level on a team that builds data
 
 **Code:** every exercise page has the full solution for each stage, written and tested under ASan, UBSan and TSan with clang++.
 
-## Start here: how the interview runs
+## Start here how the interview runs
 
-Every candidate gets the same parts in the same order. You make only two choices: the candidate's **level** (A, B or C), which sets where each chain starts, and their **second chain**. Everything else is fixed, so scores are comparable across interviewers.
+- Same parts, same order, every candidate: scores comparable across interviewers
+- Only two choices: **level** (A/B/C, sets chain entry) and **second chain**
 
-**Before the interview (5 minutes)**
-
-1. **Set a provisional level from the CV:** A for 0–2 years, B for 2–6 years, C for 6+ years or a systems-heavy CV.
-2. **Pick the second chain** with the routing table at the end of [[07 Projects/Interview Guide/Notes|Section 1]].
-3. **Pick one project** to dig into, and **one vague claim** to ask numbers for ("low latency", "40% faster").
+### Before the interview
+*5 minutes*
+1. **Provisional level from CV:** A 0–2 years, B 2–6, C 6+ or systems-heavy CV
+2. **Second chain:** routing table in [[07 Projects/Interview Guide/Notes|Section 1]]
+3. **One project** to dig into; **one vague claim** to get numbers for ("low latency", "40% faster")
 
 ```mermaid
 flowchart TD
@@ -73,26 +76,26 @@ flowchart TD
   X --> Q[Their questions]
 ```
 
-Inside every chain: **Right** → next step · **Stuck** → one rescue question, then the chain ends · **Finished** → stretch question · **Time up** → move on. Record the last step reached and the hints needed.
+- In a chain: **Right** → next step · **Stuck** → one rescue question, then chain ends · **Finished** → stretch question · **Time up** → move on
+- Record last step reached and hints needed
 
-**Running order**
+### Running order
 
 | Time | Part | What you do |
 | --- | --- | --- |
-| 0–5 min | Intro | The 90-second pitch and the format (Selling the role, below). Say: "I'll keep pushing deeper until we hit something you don't know. That's normal." |
-| 5–13 min | 1. CV | Dig into the project. At the end, confirm or change the level (rule below). |
-| 13–22 min | 2. Storage engines | Always run. Start at the level's entry step (table below). It can come before or after the second chain: see The story, below. |
-| 22–30 min | Second chain | One of Sections 3–6, chosen before the interview. Add one Python or Rust question (Section 7) only if the CV shows it. |
-| 30–55 min | Coding (Section 8) | The timer scheduler for every level (Coding exercises pages); its stages scale from A to C. |
+| 0–5 min | Intro | 90-second pitch and format (Selling the role). "I'll keep pushing deeper until we hit something you don't know. That's normal." |
+| 5–13 min | 1. CV | Dig into the project; confirm or change level (rule below) |
+| 13–22 min | 2. Storage engines | Always; level's entry step; order vs second chain: The story |
+| 22–30 min | Second chain | One of Sections 3–6, chosen beforehand; + one Section 7 question only if CV shows Python/Rust |
+| 30–55 min | Coding (Section 8) | Timer scheduler, every level; stages scale A to C |
 | 55–60 min | Their questions | — |
 
-**Confirming the level after Section 1**
+### Confirming the level after Section 1
+- **Down one:** still can't say what they built after the 1a follow-up, or no numbers for any claim in 1c
+- **B up to C:** real numbers with a method in 1c and a full bug story in 1d
+- **Otherwise keep it.** No more changes during chains: last step reached does the levelling
 
-- **Move down one level** if they still can't say what they built themselves after the 1a follow-up, or have no numbers for any claim in 1c.
-- **Move B up to C** if they give real numbers with a method in 1c and a full bug story in 1d.
-- **Otherwise keep the provisional level.** Don't change it again during the chains: the last step reached does the levelling from here.
-
-**Where each chain starts, and how far each level should get**
+### Where each chain starts and how far each level should get
 
 | Chain | A starts | B starts | C starts | A should reach | B should reach | C should reach |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -103,26 +106,27 @@ Inside every chain: **Right** → next step · **Stuck** → one rescue question
 | 6. Databases | 6.0 | 6.2 | 6.3 | 6.3, plus 6.6 | 6.4 | 6.5 level C |
 | Coding (timer scheduler) | Stage A | Stage A | Stage A | Stage A, perhaps with a hint | Stages A and B on their own | Through stage C, and talks through the worker thread |
 
-Steps marked **alternate** (3.6, 3.7, 3.8, 4.6–4.9) replace the chain's last step when the CV fits them better, or fill spare time. In Section 6, skip 6.3 if Section 2 already reached 2.3.
+- **Alternate** steps (3.6, 3.7, 3.8, 4.6–4.9): replace the chain's last step when the CV fits better, or fill spare time
+- Section 6: skip 6.3 if Section 2 already reached 2.3
 
-**Moving through a chain**
+### Moving through a chain
+- Each step: bold question, one branch per kind of answer; ask the question in the matching branch
+- **Right →** gave the bracketed answer: ask its follow-up, then next step
+- **Named wrong answer** (e.g. **"Yes, every update" →**): question that lets them self-correct; if they do, treat as Right
+- **Stuck →** rescue question once. Got there: carry on. Not: chain ends, record last step, next part
+- **Bonus:** detail beyond the level; counts only unprompted (strongest signal)
+  - Probes in order: Ask = question, Answer = what a strong answer covers, Leads to = follow-up it opens
+  - Prompted answer = ordinary step, not bonus
 
-Each step is a bold question followed by one branch per kind of answer. Find the branch that matches what they said and ask the question in it.
+**Leave a chain**, whichever comes first:
+1. Stuck after the rescue question
+2. Time's up for that part: record last step, move on
+3. Chain finished: stretch question (table below) until time runs out
 
-- **Right →** they gave the answer in brackets. Ask the follow-up under it, then go to the next step.
-- **A named wrong answer** (for example **"Yes, every update" →**) asks a question that lets them correct themselves. If they do, treat it as Right.
-- **Stuck →** ask the rescue question once. If they get there, carry on. If not, that chain ends: record the last step reached and move to the next part.
-- **Bonus** is detail beyond the level. It counts only when they say it unprompted, since that's the strongest signal. Each bonus lists probe questions in order: Ask is the question, Answer is what a strong answer covers, and Leads to is the follow-up it opens. A prompted answer counts as an ordinary step, not a bonus.
+- Level C misses the C-entry step: drop back one step without comment, carry on
+- Record **last step reached** and **which steps needed a hint**: the levelling signal, and what the scorecard (Section 9) asks for
 
-**When to leave a chain**, whichever comes first:
-
-1. **Stuck after the rescue question** (above).
-2. **Time's up** for that part. Record the last step reached and move on.
-3. **They finish the chain.** Use that topic's stretch question (table below) until the time runs out.
-
-If a level C candidate misses the C-entry step, drop back one step without comment and carry on from there. Record **the last step reached** and **which steps needed a hint**. That's the levelling signal, and the scorecard (Section 9) asks for exactly that.
-
-**The story: how the parts connect**
+### The story how the parts connect
 
 ```mermaid
 flowchart TD
@@ -141,13 +145,10 @@ flowchart TD
   ST -.->|"if Databases isn't the second chain"| CODE
 ```
 
-Only two chains run: Storage engines (always) plus the CV-chosen one. In the program story the second chain goes **before** Storage engines if it's OS, C++ or Concurrency, and **after** it if it's Databases. Skip the boxes you aren't running.
-
-Each part should feel like the next question in one conversation, not a new topic.
-
-1. **Start from their project.** [[07 Projects/Interview Guide/Notes|Section 1]] tells you what they built. Open each chain from it with the hook in the table below ("You said your service kept its data in Postgres..."). If their project touches both chains, run them in whatever order it suggests.
-2. **If their project gives you nothing, tell the life of a program instead.** This is for a grad, or someone whose work is far from ours. Run the chains in this order: start the program (3. OS) → its objects (5. C++) → its threads (4. Concurrency) → its data has to survive (2. Storage engines) → querying that data (6. Databases) → build a piece of it (coding). Storage engines always runs, so the second chain goes before it if it's OS, C++ or Concurrency, and after it if it's Databases.
-3. **Inside each chain,** steps marked Callback reuse the candidate's earlier answers.
+- Only two chains: Storage engines (always) plus the CV-chosen one; skip boxes you aren't running
+1. **Start from their project.** [[07 Projects/Interview Guide/Notes|Section 1]] says what they built; open each chain with the hook below ("You said your service kept its data in Postgres..."). Project touches both chains: order it suggests
+2. **Nothing to hook on (grad, or work far from this team's): life of a program.** 3. OS → 5. C++ → 4. Concurrency → 2. Storage engines → 6. Databases → coding. Second chain goes **before** Storage if OS, C++ or Concurrency; **after** if Databases
+3. **Callback** steps reuse the candidate's earlier answers
 
 | Chain | Hook from their project | Opener from the program story |
 | --- | --- | --- |
@@ -157,7 +158,7 @@ Each part should feel like the next question in one conversation, not a new topi
 | 5. C++ | "Which part was C++, and how did you manage memory there?" | "The program creates objects as it runs. How do you make sure they're freed?" (5A.1) |
 | 6. Databases | "What database did it use, and was a query ever slow?" | "The program's data is now in a SQL database, and one query got slow." (6.2) |
 
-**Handing over between chains in the program story**
+**Handovers in the program story**
 
 | From → to | Say |
 | --- | --- |
@@ -167,54 +168,59 @@ Each part should feel like the next question in one conversation, not a new topi
 | Storage → Databases | "Your key-value store can only look things up by key. Now the data is in a SQL database, and one query got slow." |
 | Any chain → coding | "Programs like this need things to happen later: timeouts, retries, expiry. Let's build the piece that does that." (the timer scheduler) |
 
-**Rules while running it**
+### Rules while running it
+- One question at a time, spoken; nothing on screen until coding
+- Concrete numbers ("two threads, a million times each"), not abstractions
+- Reuse their words: "You mentioned locks. When would a lock be slow?"
+- Credit working it out: reasoning to copy-on-write beats naming it
+- Record **last step reached** and **whether it needed a hint**
+- **Discussion first (team guidance, 2026-12):** prefer each step's *Discussion opener* (a situation asking for a decision) to the quoted question
+  - Then why, what else, what it costs, what if; bullets = what a good discussion covers
+  - Score decisions and trade-offs, not terms
+- **Follow the story:** they mention a later step's topic (copy-on-write in 3.1) → "good, we'll come back to that", note their words; later step opens "Earlier you said..." (**Callback** steps)
+- **Tell them the shape:** "We'll talk about your project, then two technical topics, then write some code."
+  - Firm time boxes, hidden edges: end each part on a handover line, not "let's stop there"
+  - Mark one switch out loud: the move to coding
+  - Off-plan but interesting: note it, come back
 
-- One question at a time, spoken, with nothing on screen until coding.
-- Use concrete numbers ("two threads, a million times each"), not abstract wording.
-- Reuse their words in your next question: "You mentioned locks. When would a lock be slow?"
-- Give credit for working something out. Reasoning your way to copy-on-write beats naming it.
-- Record the **last step reached** and **whether it needed a hint**. That's the levelling signal.
-- **Follow the story.** When a candidate mentions something a later step covers (copy-on-write during fork in 3.1, say), reply "good, we'll come back to that" and note their words. The later step opens with them: "Earlier you said...". Steps marked **Callback** do this.
-- **Tell them the shape at the start.** "We'll talk about your project, then two technical topics, then write some code." Keep your time boxes firm but hide the edges: end each part on a handover line, not "let's stop there". Mark one switch out loud, the move to coding, because the mode changes. If they take you somewhere interesting but off the plan, note it and come back.
+### When they do not know a subject
+- **Don't react:** face and tone carry into the next answer
+- **Never seen it / rusty / bluffing:** note and move on / one nudge (rescue question) / one concrete follow-up ("How would you check that?"): bluffs fall apart, honest uncertainty doesn't
+- **Invite reasoning:** "No problem. How would you guess it works?" Often better signal than recall
+- **Teach one fact, then test it:** "A B-tree keeps sorted keys in wide nodes, one disk page each. Given that, why is it good for range queries?" Measures learning speed
+- **One rescue, then move on.** Whole chain unfamiliar: switch to the route table's chain; find where knowledge stops, don't fail them repeatedly
+- **Reward honesty:** "I don't know, but I'd check X" is good; confident wrong answer is the red flag
+- **Score fairly:** specialist gaps set the level; core gaps (basic C++ ownership, what a race is) are real signal
+- **Move on positively:** "That's past what we need here. Let's look at..."
 
-**When they don't know a subject**
-
-- **Don't react.** The intro already said it's normal. Your face and tone carry into the next answer.
-- **Tell apart "never seen it", "rusty" and "bluffing".** Never seen it: note the step and move on. Rusty: one nudge (the rescue question) often brings it back. Bluffing: one concrete follow-up ("How would you check that?"); a bluff falls apart, honest uncertainty doesn't.
-- **Invite reasoning.** "No problem. How would you guess it works?" Credit them for reasoning their way towards the answer; it's often a better signal than recall.
-- **Teach one fact, then test it.** "A B-tree keeps sorted keys in wide nodes, one disk page each. Given that, why is it good for range queries?" This measures how fast they learn.
-- **One rescue, then move on.** Record the last step reached. If the whole chain is unfamiliar, switch to the chain the route table suggests: the aim is to find where their knowledge stops, not to make them fail one topic again and again.
-- **Reward honesty.** "I don't know, but I'd check X" is a good answer. A confident wrong answer is the real red flag.
-- **Score fairly.** Gaps in specialist topics are how levels are set. Gaps in the core for the role (basic ownership in C++, what a race is) are real signal.
-- **Move on positively.** "That's past what we need here. Let's look at..." rather than silence or "OK, never mind".
-
-**When a candidate finishes a topic early.** Don't move on while there's time left. Ask that topic's stretch question below. These go past the senior bar, so reaching one is a strong signal. Not answering one is never held against the candidate.
+### Stretch questions when a topic finishes early
+- Don't move on while time remains; past the senior bar, so reaching one is strong; missing one never counts against
 
 | Topic | Stretch question | Listen for |
 | --- | --- | --- |
-| 2. Storage engines | "An LSM store's reads got slow after a burst of writes. Why, and what do you tune?" | Compaction fell behind, so each read checks many files. Bloom filters and their false-positive rate, levelled vs size-tiered compaction, compaction throughput, write stalls |
-| 2. Storage engines | "How does Raft elect a leader, and why can't an old leader commit once a new one is elected?" | Terms and majority votes. An entry is committed once a majority stores it, and any majority overlaps the voters who elected the new leader, so a stale leader can't reach one |
-| 3. OS and Linux | "You mmap a file and another process truncates it. What happens when you read it?" | SIGBUS, because the page is mapped but has nothing behind it |
-| 3. OS and Linux | "Walk me through a context switch." | Timer interrupt, saving registers, the scheduler, switching page tables (CR3), TLB cost, and why threads switch more cheaply than processes |
-| 4. Concurrency | "Design a lock-free single-producer, single-consumer queue. Where do acquire and release go?" | The head is written only by the consumer and the tail only by the producer; release on publish, acquire on read; keep head and tail on separate cache lines |
-| 4. Concurrency | "What is the ABA problem?" | A compare-and-swap succeeds on a value that changed and changed back. Fixes: tagged pointers, hazard pointers, epochs |
-| 5. C++ | "make\_shared does one allocation. What's the downside?" | The object's memory isn't freed until the last weak\_ptr is gone too |
-| 6. Databases | "How do readers avoid blocking writers?" | MVCC: versioned rows, snapshot reads, vacuum or garbage collection. |
+| 2. Storage engines | "An LSM store's reads got slow after a burst of writes. Why, and what do you tune?" | Compaction behind → each read checks many files; Bloom filters and false-positive rate; levelled vs size-tiered; compaction throughput; write stalls |
+| 2. Storage engines | "How does Raft elect a leader, and why can't an old leader commit once a new one is elected?" | Terms, majority votes; committed = stored on a majority; any majority overlaps the new leader's voters → stale leader can't reach one |
+| 3. OS and Linux | "You mmap a file and another process truncates it. What happens when you read it?" | SIGBUS: page mapped, nothing behind it |
+| 3. OS and Linux | "Walk me through a context switch." | Timer interrupt, save registers, scheduler, switch page tables (CR3), TLB cost; threads cheaper than processes |
+| 4. Concurrency | "Design a lock-free single-producer, single-consumer queue. Where do acquire and release go?" | Head written only by consumer, tail only by producer; release on publish, acquire on read; head and tail on separate cache lines |
+| 4. Concurrency | "What is the ABA problem?" | CAS succeeds on a value that changed and changed back; fixes: tagged pointers, hazard pointers, epochs |
+| 5. C++ | "make\_shared does one allocation. What's the downside?" | Object memory not freed until the last weak\_ptr is gone too |
+| 6. Databases | "How do readers avoid blocking writers?" | MVCC: versioned rows, snapshot reads, vacuum/GC |
 
-## Selling the role: the introduction and the close
+## Selling the role the introduction and the close
 
-Candidates are judging us as much as we're judging them, and the good ones have other offers. Selling happens in three places: a short pitch at the start, a longer one at the end, and how well the interview itself is run. **Fill in every \[bracketed\] item once, as a team, so every interviewer tells the same true story.**
+- Candidates judge us too; good ones have other offers
+- Three places: short pitch at start, longer at end, how well the interview is run
+- **Fill in every \[bracketed\] item once, as a team**, so everyone tells the same true story
 
 **Principles**
+- **Short at start (90 s), longer at end** when you know what they care about
+- **Specific beats impressive:** "\[2 TB\] a day, queries that must answer in \[50 ms\]", not "cutting-edge"
+- **Tailor** to the CV (table below)
+- **Honest about hard parts;** never overpromise scope, promotion or tech choices
+- **The interview is the pitch:** on time, prepared, conversational, credit good reasoning
 
-- **Short at the start, longer at the end.** 90 seconds before the CV questions, so you don't eat into the interview. Save the detail for their questions at the end, when you know what they care about and they've seen the real problems.
-- **Specific beats impressive-sounding.** Numbers and real problems ("\[2 TB\] a day, queries that must answer in \[50 ms\]") sell far better than "cutting-edge" or "fast-paced".
-- **Tailor to the candidate.** Use what the CV tells you (table below).
-- **Be honest about the hard parts.** Strong candidates trust a team that names its problems. Never overpromise on scope, promotion or tech choices.
-- **The interview is part of the pitch.** Start on time, be prepared, keep it a conversation, and give credit for good reasoning. A well-run, respectful interview is the strongest evidence of a good team.
-
-**The 90-second opener** (say it in your own words)
-
+**The 90-second opener** (own words)
 1. **Who we are.** "\[Company\] is \[one sentence: what the firm does, and how big it is\]."
 2. **What the team does.** "Our team builds \[the system, in one sentence: what comes in, where it's stored, and who uses it\]."
 3. **Why it's interesting.** "\[Scale: X TB a day, Y years of history, Z queries a day.\] \[Latency: what must be fast, and how fast.\] Our users sit \[down the corridor\], so you see your work used the same week."
@@ -232,7 +238,7 @@ Candidates are judging us as much as we're judging them, and the good ones have 
 | Graduates and juniors | \[Mentoring, code review, how fast new joiners ship to production\] |
 | Mostly Python | \[Where Python sits in our stack, and the support for growing in C++\] |
 
-**Answers to have ready for their questions** (agree these as a team)
+**Answers to have ready** (agree as a team)
 
 | They ask | Our answer |
 | --- | --- |
@@ -245,83 +251,77 @@ Candidates are judging us as much as we're judging them, and the good ones have 
 | What's hard right now? | \[One or two honest, interesting problems\] |
 | Why did you join, and why do you stay? | Each interviewer prepares their own true answer |
 
-**Don't:** overpromise scope, titles or timelines; criticise other teams or companies; share confidential numbers beyond what's agreed above; discuss salary (send it to the recruiter).
+**Don't:** overpromise scope, titles or timelines; criticise other teams or companies; share confidential numbers beyond the above; discuss salary (recruiter).
 
-**The close (the last 2–3 minutes).** Thank them; say what happens next and roughly when they'll hear \[timeline\]; and if they were strong, say something specific you liked ("your answer on fsync was exactly the thinking we need"). People remember how an interview ended.
+**The close (last 2–3 min):** thank them; next steps and when they'll hear \[timeline\]; if strong, one specific thing you liked ("your answer on fsync was exactly the thinking we need").
 
-## 1. CV and routing (8 minutes)
-
-This section has two jobs: find out what the candidate really built, and pick their entry level and second chain. Before the interview, read the CV and choose one project and two vague phrases to quantify.
+## 1. CV and routing
+*8 minutes*
+- Two jobs: what they really built; entry level and second chain
+- Before: one project, two vague phrases to quantify
 
 **Opener:** "Pick the project you're proudest of. In one minute, what did it do and who used it?"
 
 **1a. Ownership.** "Which part did you build yourself?"
-
-- **Clear "I" answer with a specific component →** go to 1b.
-- **Only "we" →** "If you'd left the team, what wouldn't exist?" If it's still vague, cap the entry level at B.
+- Clear "I", specific component → 1b
+- Only "we" → "If you'd left the team, what wouldn't exist?" Still vague: cap entry at B
 
 **1b. Data flow.** "Talk me through it: where does the data come in, and where does it go?"
+- Clear pipeline, components named → 1c
+- Vague → "What's the first thing that happens when a request arrives?"
 
-- **Clear pipeline with components named →** go to 1c.
-- **Vague →** "What's the first thing that happens when a request arrives?"
-
-**1c. Numbers.** Pick one phrase from the CV: "You wrote '\[low latency / 40% faster / large scale\]'. What were the numbers, and how did you measure them?"
-
-- **Real figures plus a method (for example, p99 measured in production with a histogram) →** a strong sign for level C.
-- **"It felt faster" or no numbers →** note it. That's a warning sign for C.
+**1c. Numbers.** "You wrote '\[low latency / 40% faster / large scale\]'. What were the numbers, and how did you measure them?"
+- Real figures plus method (p99 in production with a histogram) → strong sign for C
+- "It felt faster" / no numbers → note; warning sign for C
 
 **1d. Hardest bug.** "What was the hardest bug you fixed there?"
-
-- **A full story (symptom, guess, tool, root cause) →** ask: "What would you do differently now?"
-- **Generic answer →** "What tool did you use to find it?"
+- Full story (symptom, guess, tool, root cause) → "What would you do differently now?"
+- Generic → "What tool did you use to find it?"
 
 **1e. Reflection (level C only).** "What design decision would you change, and what did it cost you?"
 
 ### Probing the CV
-
-**Before the interview:** pick one project to go deep on; circle the vague phrases ("involved in", "helped with", "worked on", numbers with no method, long lists of technologies); pick one claim with a number and one listed skill to check.
-
-- **Depth over breadth.** Four or five follow-ups on the same project, until you reach something concrete or the edge of what they know. Rehearsed answers run out about two levels down.
-- **"I" vs "we".** "Which part did you build yourself?" If still vague: "If you'd left the team, what wouldn't exist?"
-- **Specifics.** Component names, data sizes, rates, latency, team size, how long it took. People who built something know its numbers, at least roughly.
-- **Test the numbers.** "40% faster: measured how? p50 or p99? Compared with what? What changed?"
-- **Decisions.** "What else did you consider? Why not that? What would you do differently now?" The clearest difference between senior and junior answers.
-- **Failure.** The hardest bug, an outage, something that broke in production: a real story has a symptom, a wrong guess, a tool and a root cause.
-- **Listed skills are fair game.** "You list Kafka. What happens when a consumer in a group dies?" One concrete question per skill tells real use from padding.
-- **Reuse their words.** "You said 'eventually consistent'. Eventually how long, and what did a reader see meanwhile?"
-- **Signs of an inflated CV:** still vague after two follow-ups on their own project, no numbers even roughly, a story that changes when asked again, everything credited to "the team" or blamed on others.
-- **Be fair.** For confidential work, accept orders of magnitude ("about a terabyte a day"). For juniors, a university or side project is fine: probe it just as deeply. Keep the tone curious: "Help me understand..." works better than "Prove it".
+**Before:** one project to go deep on; circle vague phrases ("involved in", "helped with", "worked on", numbers with no method, long tech lists); one numeric claim and one listed skill to check.
+- **Depth over breadth:** 4–5 follow-ups on one project; rehearsed answers run out ~two levels down
+- **"I" vs "we":** "Which part did you build yourself?" → "If you'd left the team, what wouldn't exist?"
+- **Specifics:** component names, data sizes, rates, latency, team size, duration; builders know their numbers roughly
+- **Test the numbers:** "40% faster: measured how? p50 or p99? Compared with what? What changed?"
+- **Decisions:** "What else did you consider? Why not that? What would you do differently now?" Clearest senior/junior split
+- **Failure:** hardest bug, outage; real story has symptom, wrong guess, tool, root cause
+- **Listed skills fair game:** "You list Kafka. What happens when a consumer in a group dies?"
+- **Reuse their words:** "You said 'eventually consistent'. Eventually how long, and what did a reader see meanwhile?"
+- **Inflated CV signs:** vague after two follow-ups on own project; no numbers even roughly; story changes on re-ask; all credit to "the team" or blame on others
+- **Be fair:** confidential work → orders of magnitude OK; juniors → university or side project, probed as deeply; "Help me understand..." not "Prove it"
 
 ### When they describe a system
-
-Pick whatever follows from what they just said; you won't need all of these.
-
+Pick what follows from their last answer; not all needed.
 1. **Boundaries.** "Where does the data come from, and who uses the result?"
-2. **Follow one piece of data.** "Take one message or request and walk it through, step by step." Every step should name a real component and format; this exposes hand-waving fastest.
+2. **Follow one piece of data.** "Take one message or request and walk it through, step by step." Each step names a real component and format; exposes hand-waving fastest
 3. **Their part.** "Which box did you build? What did you inherit, and what did you change?"
-4. **Numbers.** Volume, rate and peak; p50 and p99 latency; machines; team size. "Where's the bottleneck?"
+4. **Numbers.** Volume, rate, peak; p50 and p99; machines; team size. "Where's the bottleneck?"
 5. **Why this design.** "Why Kafka, not a database table? Why that format? What else did you consider? What would you change?"
-6. **Failure.** "This box dies. What happens to data in flight? How would you notice? What was the worst outage?" Listen for retries, idempotency, replay, alerts.
+6. **Failure.** "This box dies. What happens to data in flight? How would you notice? What was the worst outage?" Want: retries, idempotency, replay, alerts
 7. **Consistency.** "Can a reader see half an update, or the same message twice? What if two writers touch the same thing?"
 8. **Growth.** "What breaks first at ten times the load?"
 9. **Running it.** "How is it deployed and rolled back? What do you monitor?"
-10. **Hand over to a chain.** Their answers are your hooks: batching and crashes lead to Storage engines 2.2–2.4, a lock to Concurrency, a crash story to OS 3.4.
+10. **Hand over to a chain.** Batching and crashes → Storage engines 2.2–2.4; a lock → Concurrency; crash story → OS 3.4
 
-**Signs they really know it:** numbers without being asked, trade-offs they rejected, a specific failure, and "I don't know, that was another team" when it's true. **Signs they don't:** it stays at "microservices and Kafka", they can't follow one piece of data end to end, and the design was "just how it was done".
+- **Really know it:** unasked numbers, rejected trade-offs, a specific failure, honest "that was another team"
+- **Don't:** stays at "microservices and Kafka", can't follow one piece of data, design was "just how it was done"
 
 ### If they mostly built SDKs or libraries
-
-Their users are other programmers, so ask the same depth about different things.
-
+Users are programmers: same depth, different things.
 1. **Users.** "Who called your library, how many, and how did you learn what they needed?"
 2. **Follow one call.** "Walk one API call from the user's code to the result."
-3. **API decisions.** Why that signature; who allocates and who frees across the boundary; how errors are reported (exceptions, error codes, std::expected, and what if the caller is C or Python); which thread calls the user's callbacks, and can a callback call back in.
-4. **Compatibility (the senior question).** "How did you version it, and what counts as a breaking change? What breaks binary compatibility without breaking the source?" Listen for: adding a data member or a virtual function, changing an inline function, standard library types across libraries built with different versions; avoided with pimpl (5B.5), an extern "C" boundary, hidden symbols (-fvisibility=hidden), and deprecating before removing.
-5. **Shipping.** Static or shared; how users consume it (a CMake package via find\_package, vcpkg, Conan); which compilers and platforms, and how all of them were tested.
+3. **API decisions.** Why that signature; who allocates/frees across the boundary; error reporting (exceptions, error codes, std::expected; caller in C or Python?); which thread runs user callbacks, can a callback call back in
+4. **Compatibility (senior).** "How did you version it, and what counts as a breaking change? What breaks binary compatibility without breaking the source?"
+   - Breaks ABI: adding a data member or virtual function, changing an inline function, std types across libraries built with different versions
+   - Avoided by: pimpl (5B.5), extern "C" boundary, hidden symbols (-fvisibility=hidden), deprecate before removing
+5. **Shipping.** Static or shared; consumed how (CMake package via find\_package, vcpkg, Conan); which compilers and platforms, how all tested
 6. **Performance.** "What does one call cost? Does it allocate on the hot path? How did you measure?"
 7. **Bugs from the field.** "The hardest bug a user reported: how did you reproduce it without their code?"
 
-**Routing:** second chain C++ (5A ownership across a boundary, 5B build and ABI, 5C vtables, 5D.4 API design). Storage engines still runs, usually from the program-story opener. For coding, the event bus suits them best: it is a small library.
+**Routing:** second chain C++ (5A ownership across a boundary, 5B build and ABI, 5C vtables, 5D.4 API design). Storage engines still runs, usually from the program-story opener. Coding: event bus (a small library).
 
 ### Choosing the route
 
@@ -334,11 +334,11 @@ Their users are other programmers, so ask the same depth about different things.
 | Mostly Python or Rust, some C++ | A or B | C++ memory ([[C++ Memory and Language|Section 5]]), plus one question from [[Python and Rust|Section 7]] |
 | SDKs or libraries used by other developers | B or C | C++ ([[C++ Memory and Language|Section 5]]: 5B build and ABI, 5D.4 API design); event bus for coding |
 
-**Bridge into the chains.** Open each chain from their project, using the hooks in Start here (The story). If the project gives you nothing to hold on to, use the program-story openers and run the chains in that order.
+**Bridge into the chains:** open from their project (hooks in The story); nothing to hold on to → program-story openers, in that order.
 
 ## 9. Scorecard and levelling
 
-Score what the candidate reached, not your overall impression. Copy this table for each candidate and fill it in during the interview.
+Score what they reached, not overall impression. Copy per candidate, fill in during the interview.
 
 | Section | Entry level used | Last step reached | Hints needed (which steps) | Bonus said unprompted | Evidence (one line) |
 | --- | --- | --- | --- | --- | --- |
@@ -356,15 +356,17 @@ Score what the candidate reached, not your overall impression. Copy this table f
 | Mid | Numbers for at least one claim | Steps 4–5 and knows the standard terms | Stages 1–3 on their own | Names structures (B-tree, WAL, heap) |
 | Senior | Real numbers, trade-offs, what they'd change | Whole chain, adds bonus details unprompted (padding, endianness, MESI, page cache) | All four stages, leads the threading discussion | States trade-offs unprompted (write vs read amplification, consistency vs latency), handles failure and races without prompting |
 
-**Red flags at any level:** can't explain their own past work, talks in circles, stays vague after two follow-ups on their own project, or blames others for every problem.
+**Red flags at any level:**
+- Can't explain own past work; talks in circles
+- Vague after two follow-ups on own project
+- Blames others for every problem
 
 **Write-up template**
-
-1. **Route:** entry level, chains run, coding exercise.
-2. **Did on their own:** the steps reached without help.
-3. **Did after a hint:** which hint, and how quickly they used it.
-4. **Never reached:** the next step in each chain.
-5. **Instead of vague grades:** say what a strong answer would have been ("partition by query pattern, by day", not "fine but not amazing").
+1. **Route:** entry level, chains run, coding exercise
+2. **Did on their own:** steps reached without help
+3. **Did after a hint:** which hint, how quickly used
+4. **Never reached:** next step in each chain
+5. **Not vague grades:** what a strong answer would have been ("partition by query pattern, by day", not "fine but not amazing")
 6. **Outcome, one line per level:** "Senior: No. Mid: Yes, because…"
 
 ---

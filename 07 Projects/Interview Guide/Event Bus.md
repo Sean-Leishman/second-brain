@@ -26,7 +26,7 @@ cssclasses:
 
 **Give them:** a starter file (empty subscribe and publish, and one test).
 
-**Why this exercise:** stage A is a few lines, and stage B hides a bug that passes every test, so you learn whether they reason about what their code does or just run it. 5D.4 in the main page ("is subscribe/unsubscribe a good API?") leads straight into it.
+**Why this exercise:** stage B hides a bug that passes every test: do they reason or just run it? 5D.4 ("is subscribe/unsubscribe a good API?") leads straight into it.
 
 ## Stages and level targets
 
@@ -37,7 +37,7 @@ cssclasses:
 | C | An RAII Subscription that unsubscribes on destruction | 15–22 | — | Stretch | Target |
 | Extension | publish and subscribe from many threads | Spare time | — | Talk | Talk or code |
 
-## Stage A: subscribe and publish
+## Stage A subscribe and publish
 
 ```cpp
 void subscribe(std::function<void(const Event&)> fn) { handlers_.push_back(std::move(fn)); }
@@ -46,12 +46,9 @@ void publish(const Event& e) { for (auto& h : handlers_) h(e); }
 ```
 
 **What to ask**
+- "A handler subscribes a new handler while publish is running. What happens?" → push\_back may reallocate: invalidates loop iterator, moves the running std::function. UB; **then:** "Should a handler added during publish receive the current event?" → a choice; most say no, falls out of looping over a snapshot
 
-- **Ask:** "A handler subscribes a new handler while publish is running. What happens?"
-  - **Answer:** push\_back may reallocate the vector, which invalidates the loop's iterator and moves the std::function that's running. Undefined behaviour.
-  - **Leads to:** "Should a handler added during publish receive the current event?" → it's a choice; most buses say no, which falls out naturally from looping over a snapshot.
-
-## Stage B: unsubscribe, even from inside a handler
+## Stage B unsubscribe from inside a handler
 
 **Say:** "subscribe returns an id; add unsubscribe(id). A handler may unsubscribe itself, or another handler, while publish is running."
 
@@ -71,27 +68,28 @@ void publish(const Event& e) {
 // std::map<Id, std::function<void(const Event&)>> handlers_;
 ```
 
-**The bug this stage is built around.** Most candidates write it->second(e), calling the handler where it sits in the map. If that handler unsubscribes itself, erase destroys the std::function it is running inside, and with it the lambda's captured variables. The handler then carries on and reads its captures from freed memory. It usually works by luck, because freed memory keeps its old bytes until reused, so every test passes. AddressSanitizer reports heap-use-after-free. Copying the function first (or holding handlers by shared\_ptr) fixes it.
+**The bug this stage is built around:**
+- Most write it->second(e), calling the handler in place in the map
+- Self-unsubscribe: erase destroys the running std::function and its captures
+- Handler then reads captures from freed memory
+- Usually works by luck (freed bytes linger), so every test passes
+- AddressSanitizer: heap-use-after-free
+- Fix: copy the function first, or hold handlers by shared\_ptr
 
 **Other designs**
 
 | Design | Trade-off |
 | --- | --- |
-| Loop over a copy of the ids (ours) | Handlers removed during publish are skipped; handlers added during publish wait for the next one |
-| Loop over a copy of the handlers | Simplest; a handler removed during publish may still be called once more in this round |
-| Mark and sweep: unsubscribe during publish only marks; publish erases afterwards | No copying, but needs a depth counter if a handler publishes again from inside |
-| std::list with stable iterators | Erasing another handler is fine, erasing the current one still breaks the loop |
+| Loop over a copy of the ids (ours) | Removed during publish: skipped; added during publish: wait for next |
+| Loop over a copy of the handlers | Simplest; a removed handler may be called once more this round |
+| Mark and sweep: unsubscribe during publish only marks; publish erases afterwards | No copying; needs a depth counter for nested publish |
+| std::list with stable iterators | Erasing another handler fine; erasing the current one still breaks the loop |
 
 **What to ask**
+- (show them it->second(e)) "This passes the tests. Is it correct?" → no: self-unsubscribe use-after-free. Strong: walks through what erase destroys and what the handler touches after; **then:** "Why did the tests pass?" → freed memory not cleared, old values remain until reused. Why sanitizers matter
+- "A handler throws. What should publish do?" → make it explicit: stop and propagate (later handlers miss it), or catch, continue, report after; **then:** "A handler calls publish from inside a handler. Is that allowed?" → works with a snapshot, but deep recursion possible; some buses queue nested publishes
 
-- **Ask:** (show them it->second(e)) "This passes the tests. Is it correct?"
-  - **Answer:** no: the self-unsubscribe use-after-free above. A strong candidate walks through what erase destroys and what the running handler touches afterwards.
-  - **Leads to:** "Why did the tests pass?" → freed memory isn't cleared, so the old values are still there until something reuses it. That's why sanitizers matter.
-- **Ask:** "A handler throws. What should publish do?"
-  - **Answer:** a choice to make explicit: stop and propagate (later handlers miss the event), or catch, carry on, and report the errors afterwards.
-  - **Leads to:** "A handler calls publish from inside a handler. Is that allowed?" → with a snapshot it works, but deep recursion is possible; some buses queue events published from inside a handler.
-
-## Stage C: an RAII subscription
+## Stage C RAII subscription
 
 **Say:** "Callers forget to unsubscribe, and then a handler runs after the object it captured is gone. Make that hard to get wrong."
 
@@ -116,12 +114,9 @@ class Subscription {
 ```
 
 **What to ask**
+- "A class captures this in its handler and stores the Subscription as a member. Where should the member go?" → last: destroyed first (reverse declaration order), so handler can't run during teardown; **then:** "Why weak\_ptr to the bus, not a raw pointer?" → Subscription can outlive the bus; destructor finds it gone, does nothing
 
-- **Ask:** "A class captures this in its handler and stores the Subscription as a member. Where should the member go?"
-  - **Answer:** last, so it's destroyed first (members are destroyed in reverse order of declaration) and the handler can't run while the other members are being torn down.
-  - **Leads to:** "Why weak\_ptr to the bus, not a raw pointer?" → a Subscription can outlive the bus; with a weak\_ptr its destructor finds the bus gone and does nothing.
-
-## Extension: many threads
+## Extension many threads
 
 ```cpp
 void publish(const Event& e) {
@@ -133,20 +128,20 @@ void publish(const Event& e) {
 ```
 
 **What to ask**
-
-- **Ask:** "Why not just hold the lock while calling the handlers?"
-  - **Answer:** a handler that subscribes, unsubscribes or publishes would try to take the same lock: deadlock (or undefined behaviour with a non-recursive mutex). Holding it also serialises every publisher.
-  - **Leads to:** "After unsubscribe() returns, can another thread still call that handler?" → yes, if it took its snapshot just before. Making unsubscribe wait for publishes already in flight is the real fix: a good talk-only level C question.
+- "Why not just hold the lock while calling the handlers?" → handler that subscribes, unsubscribes or publishes retakes the lock: deadlock (UB with non-recursive mutex); also serialises publishers; **then:** "After unsubscribe() returns, can another thread still call that handler?" → yes, if its snapshot predates it. Real fix: unsubscribe waits for in-flight publishes. Good talk-only level C question
 
 ## What good looks like
 
 | Level | Expect |
 | --- | --- |
-| A | Stage A working; once asked, sees that adding a handler during publish is a problem |
-| B | Stage B with safe iteration; finds the self-unsubscribe bug when asked "is it correct?" |
-| C | Finds the bug unprompted, writes the move-only Subscription, explains member order, and talks through the threading |
+| A | Stage A working; once asked, sees adding during publish is a problem |
+| B | Stage B with safe iteration; finds self-unsubscribe bug when asked "is it correct?" |
+| C | Finds the bug unprompted, move-only Subscription, explains member order, talks threading |
 
-**Red flags:** erases from the container inside the loop that walks it; calls handlers while holding a lock; can't say what a lambda's captures are or where they live.
+**Red flags:**
+- Erases from the container inside the loop walking it
+- Calls handlers while holding a lock
+- Can't say what a lambda's captures are or where they live
 
 ---
 

@@ -26,7 +26,7 @@ cssclasses:
 
 **Give them:** a starter file (allow() that always says yes, and a test for a 10-per-second limiter with bursts of 3).
 
-**Why this exercise:** everyone understands the problem, the core is ten lines, and every stage asks them to reason about time and memory rather than recall an API. Stage B's "which clients can I safely forget?" is exactly the think-about-what-you're-doing moment.
+**Why this exercise:** ten-line core; every stage is reasoning about time and memory, peaking at stage B's "which clients can I safely forget?".
 
 ## Stages and level targets
 
@@ -37,7 +37,7 @@ cssclasses:
 | C | Compare with an exact sliding window | 14–18 | — | Talk | Target |
 | Extension | Many threads | Spare time | — | Talk | Talk or code |
 
-## Stage A: a token bucket
+## Stage A token bucket
 
 ```cpp
 class TokenBucket {
@@ -61,22 +61,17 @@ class TokenBucket {
 
 | Design | Trade-off |
 | --- | --- |
-| Fixed window: count requests per whole second | Simplest, but allows twice the limit around a window boundary (a full window's worth at 0.99 s and again at 1.01 s) |
-| Sliding window log: keep every request time | Exact, but memory grows with the limit (stage C) |
-| Sliding window counter: weight the previous window's count | Close to exact with two numbers |
-| Token bucket (ours) | Two numbers, allows controlled bursts |
-| Leaky bucket: queue requests and release them at a fixed rate | Smooths the output instead of rejecting, but adds a queue and latency |
+| Fixed window: count requests per whole second | Simplest; allows 2x the limit at a boundary (full window at 0.99 s and again at 1.01 s) |
+| Sliding window log: keep every request time | Exact; memory grows with the limit (stage C) |
+| Sliding window counter: weight the previous window's count | Near exact with two numbers |
+| Token bucket (ours) | Two numbers, controlled bursts |
+| Leaky bucket: queue requests and release them at a fixed rate | Smooths instead of rejecting; adds a queue and latency |
 
 **What to ask**
+- "Why not a timer that adds a token every 100 ms?" → thread or timer-wheel entry per limiter; computing refill from elapsed time on arrival gives the same answer, no background work; **then:** "What if now goes backwards?" → tokens shrink, may go negative. Monotonic clock (std::chrono::steady\_clock, never wall clock); ignore negative elapsed defensively
+- "Is double a good type for the tokens?" → fine here; rounding can lose or gain tiny amounts over millions of calls; integer micro-tokens avoid it; **then:** "How do you test this without sleeping?" → pass time in, as the stub does: instant, repeatable tests
 
-- **Ask:** "Why not a timer that adds a token every 100 ms?"
-  - **Answer:** a timer per limiter costs a thread or timer wheel entry each. Computing the refill from the elapsed time when a request arrives gives the same answer with no background work.
-  - **Leads to:** "What if now goes backwards?" → with this code, tokens shrink and could go negative. Use a monotonic clock (std::chrono::steady\_clock, never the wall clock), and ignore negative elapsed time defensively.
-- **Ask:** "Is double a good type for the tokens?"
-  - **Answer:** fine here, but floating-point rounding means tiny amounts can be lost or gained over millions of calls. Integer micro-tokens avoid it.
-  - **Leads to:** "How do you test this without sleeping?" → pass the time in, as the stub does, so tests are instant and repeatable.
-
-## Stage B: one bucket per client
+## Stage B one bucket per client
 
 **Say:** "Each client gets its own limit. There are millions of clients, and most come and go."
 
@@ -93,15 +88,10 @@ size_t evict_idle(Time now) {
 ```
 
 **What to ask**
+- "Which clients can you safely forget?" → any whose bucket has fully refilled: new buckets start full, so recreating behaves identically; **then:** "Sweeping millions of entries every few seconds is slow. Alternatives?" → LRU list by last request (evict old end), or timer wheel by idle time
+- "try\_emplace or operator\[\]?" → operator\[\] needs a default constructor, builds a bucket with no rate; try\_emplace constructs in place with args, only if key missing; **then:** "What's the memory cost per client?" → key string, bucket (two doubles and a time), hash node: roughly 64–100 bytes
 
-- **Ask:** "Which clients can you safely forget?"
-  - **Answer:** any client whose bucket has refilled completely: a new bucket starts full, so recreating it later behaves exactly the same. Nothing is lost by evicting it.
-  - **Leads to:** "Sweeping millions of entries every few seconds is slow. Alternatives?" → an LRU list ordered by last request (evict from the old end), or a timer wheel by idle time.
-- **Ask:** "try\_emplace or operator\[\]?"
-  - **Answer:** operator\[\] needs a default constructor and would build a bucket with no rate. try\_emplace constructs in place with arguments, only if the key is missing.
-  - **Leads to:** "What's the memory cost per client?" → the key string, the bucket (two doubles and a time), and the hash node: roughly 64–100 bytes.
-
-## Stage C: compare with an exact sliding window
+## Stage C exact sliding window
 
 ```cpp
 // At most limit requests in any window of window_ ms.
@@ -115,12 +105,9 @@ bool allow(Time now) {
 ```
 
 **What to ask**
+- "A million clients, each allowed 1,000 requests a minute. Bucket or window?" → window: up to 1,000 times per client, ~8 KB each, 8 GB total; bucket ~24 bytes per client; exactness rarely worth it; **then:** "When would you need the exact one?" → billing or hard contractual limits, every request counted
 
-- **Ask:** "A million clients, each allowed 1,000 requests a minute. Bucket or window?"
-  - **Answer:** the window stores up to 1,000 times per client, about 8 KB each and 8 GB in total. The bucket needs about 24 bytes per client. Exactness rarely matters enough to pay for that.
-  - **Leads to:** "When would you need the exact one?" → billing or hard contractual limits, where every request must be counted.
-
-## Extension: many threads
+## Extension many threads
 
 ```cpp
 bool allow(const std::string& client, Time now) {
@@ -131,20 +118,20 @@ bool allow(const std::string& client, Time now) {
 ```
 
 **What to ask**
-
-- **Ask:** "Why shard instead of one lock?"
-  - **Answer:** one lock serialises every request on every core. N shards, each with its own lock, let threads working on different clients run in parallel.
-  - **Leads to:** "The limit must hold across ten servers. Now what?" → keep the buckets in a shared store with an atomic update (Redis with a script, for example), or give each server a tenth of the limit and accept some unfairness.
+- "Why shard instead of one lock?" → one lock serialises every request on every core; N locked shards let different clients run in parallel; **then:** "The limit must hold across ten servers. Now what?" → shared store with atomic update (e.g. Redis with a script), or each server gets a tenth of the limit, accept some unfairness
 
 ## What good looks like
 
 | Level | Expect |
 | --- | --- |
-| A | A working token bucket or fixed window, and can explain its weakness |
-| B | Per-client map with a correct eviction rule they can justify |
-| C | Compares the designs with numbers, handles the clock properly, and shards for concurrency |
+| A | Working token bucket or fixed window; can explain its weakness |
+| B | Per-client map with a justified, correct eviction rule |
+| C | Compares designs with numbers, handles the clock, shards for concurrency |
 
-**Red flags:** a sleeping thread per client; a map that only ever grows; using the wall clock.
+**Red flags:**
+- A sleeping thread per client
+- A map that only ever grows
+- Using the wall clock
 
 ---
 

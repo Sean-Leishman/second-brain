@@ -24,11 +24,11 @@ cssclasses:
 
 **Say:** "We receive millions of messages that each carry a ticker like "AAPL". Comparing, hashing and storing those strings over and over is slow and wastes memory. Write a class that gives each distinct string a small number the first time it's seen, returns the same number every time after that, and can turn the number back into the string."
 
-If they ask what that's called: interning. KDB's symbol type works exactly this way; so do Python's sys.intern and a compiler's table of identifiers.
+If asked the name: interning. Same as KDB's symbol type, Python's sys.intern, a compiler's identifier table.
 
 **Give them:** a starter file (intern and name with empty bodies, and one test).
 
-**Why this exercise:** stage A is easy, and stage B hides the best lifetime trap in the whole set: views into a vector of strings that pass tests with long names and fail with short tickers.
+**Why this exercise:** easy stage A; stage B is the set's best lifetime trap: vector-of-strings views pass with long names, fail with short tickers.
 
 ## Stages and level targets
 
@@ -39,7 +39,7 @@ If they ask what that's called: interning. KDB's symbol type works exactly this 
 | C | A Symbol type instead of a raw integer | 10–15 | — | Stretch | Target |
 | Extension | Many threads, mostly lookups | Spare time | — | Talk | Talk |
 
-## Stage A: intern and name
+## Stage A intern and name
 
 ```cpp
 Id intern(std::string_view s) {
@@ -52,21 +52,22 @@ std::string_view name(Id id) const { return names_.at(id); }
 ```
 
 **What to ask**
+- "What does each call to intern cost, even when the string is already known?" → std::string(s) allocates just to look up (beyond the small-string buffer); every name stored twice, key and vector; **then:** "How would you avoid both?" → leads into stage B
 
-- **Ask:** "What does each call to intern cost, even when the string is already known?"
-  - **Answer:** std::string(s) allocates a new string just to look it up (for anything longer than the small-string buffer), and every name is stored twice, once as the key and once in the vector.
-  - **Leads to:** "How would you avoid both?" → stage B.
+## Stage B the trap and the fix
 
-## Stage B: the trap, and the fix
-
-Most candidates try to store each string once and key the map by views into it:
+Most try storing each string once, keying the map by views into it:
 
 ```cpp
 std::vector<std::string> names_;
 std::unordered_map<std::string_view, Id> ids_;  // BUG: views into names_
 ```
 
-When the vector grows it moves its strings to a new buffer. A long string keeps its characters on the heap, so a view into it survives the move. A short string (up to 15 characters in libstdc++) keeps its characters inside the string object, the small-string optimisation, so its characters move too and every view dangles. Tickers are short. AddressSanitizer reports heap-use-after-free on the next lookup. The fix is storage that never moves:
+- Vector growth moves its strings to a new buffer
+- Long string: characters on the heap, view survives
+- Short string (≤ 15 chars in libstdc++): characters inside the object (SSO), move too, views dangle
+- Tickers are short; ASan: heap-use-after-free on next lookup
+- Fix: storage that never moves
 
 ```cpp
 std::deque<std::string> names_;                 // push_back never moves existing elements
@@ -81,18 +82,16 @@ Id intern(std::string_view s) {
 }
 ```
 
-**Other fixes that work:** std::vector\<std::unique\_ptr\<std::string>> (the strings themselves never move); reserve() when the number of symbols is known up front; or keep unordered\_map\<std::string, Id> and look it up with a string\_view without allocating, using a transparent hash (C++20 heterogeneous lookup).
+**Other fixes that work:**
+- std::vector\<std::unique\_ptr\<std::string>>: strings never move
+- reserve() when symbol count is known up front
+- Keep unordered\_map\<std::string, Id>, look up by string\_view via transparent hash (C++20 heterogeneous lookup)
 
 **What to ask**
+- (show the buggy version) "This passes a test with long names. Is it correct?" → no: growth moves strings, short ones carry their characters, views dangle; **then:** "Why do long names survive?" → move copies only the heap pointer, characters stay. Why the bug hides in tests
+- "How long is the string\_view from name() valid?" → as long as the interner: deque never moves or frees strings. Promise belongs in the comment on name(); **then:** "A million symbols: what does each cost in memory?" → string object (32 bytes), heap storage if > 15 chars, hash node, deque slot. Packing characters into big blocks cuts it, only matters at that scale
 
-- **Ask:** (show the buggy version) "This passes a test with long names. Is it correct?"
-  - **Answer:** no: vector growth moves the strings, and short strings carry their characters with them, so the views dangle.
-  - **Leads to:** "Why do long names survive?" → moving a long string moves only its heap pointer, so the characters stay put. That difference is exactly why the bug hides in tests.
-- **Ask:** "How long is the string\_view from name() valid?"
-  - **Answer:** as long as the interner lives, because the deque never moves or frees its strings. That promise belongs in the comment above name().
-  - **Leads to:** "A million symbols: what does each cost in memory?" → a string object (32 bytes), heap storage if longer than 15 characters, a hash node and a deque slot. Packing all the characters into a few big blocks would cut it, but only matters at that scale.
-
-## Stage C: a Symbol type
+## Stage C Symbol type
 
 **Say:** "Callers keep mixing up symbol ids with ordinary integers. Make that impossible."
 
@@ -157,18 +156,20 @@ int main() {
 }
 ```
 
-**Other designs:** enum class Symbol : uint32\_t {} is the simplest strong type: no conversions, cheap, but no name() of its own. A struct holding just the id, with explicit construction, is another.
+**Other designs:**
+- enum class Symbol : uint32\_t {}: simplest strong type, no conversions, cheap, no name() of its own
+- Struct holding just the id, explicit construction
 
 **What to ask**
+- "Why make the constructor private?" → only a table makes Symbols, so every Symbol refers to a real string; **then:** "Can you compare Symbols from two different tables?" → defaulted comparison includes table pointer, so different tables compare unequal: safe. Symbol outliving its table holds a dangling pointer: lifetime again
+- (if they used std::size\_t for the id) "Why size\_t and not uint32\_t?" Either is fine; grade the reason →
+  - size\_t: matches container sizes, no cast or narrowing warning, never overflows in practice
+  - uint32\_t: ~4 billion symbols, plenty; halves id size
+  - Matters in bulk: {int64 ts; double price; id; uint32 qty} is 24 bytes with uint32\_t, 32 with size\_t: a third more memory and cache traffic
+  - With uint32\_t: explicit static\_cast from names\_.size(), ideally check or assert below the limit
+  - **then:** "How big is your Symbol object?" → 16 bytes either way (8-byte pointer plus id, padded). Without the pointer (enum class Symbol : uint32\_t, name() on the table): 4 bytes. Type hides representation, so it can change without touching callers. (std::size without \_t: a function returning a container's size, different thing)
 
-- **Ask:** "Why make the constructor private?"
-  - **Answer:** so the only way to get a Symbol is from a table, which guarantees every Symbol refers to a real string.
-  - **Leads to:** "Can you compare Symbols from two different tables?" → the defaulted comparison compares the table pointer too, so symbols from different tables compare unequal, which is safe. And a Symbol that outlives its table holds a dangling pointer: the same lifetime question again.
-- **Ask:** (if they used std::size\_t for the id) "Why size\_t and not uint32\_t?" Either is fine; what matters is the reason.
-  - **Answer:** size\_t matches what containers return, so there's no cast or narrowing warning, and it can never overflow in practice. uint32\_t allows about 4 billion symbols, far more than exist, and halves the id's size. That matters wherever ids are stored in bulk: a message struct of {int64 ts; double price; id; uint32 qty} is 24 bytes with a uint32\_t id and 32 with a size\_t one, a third more memory and cache traffic per message. With uint32\_t the cast from names\_.size() should be explicit (static\_cast), ideally with a check or assert that the count stays below the limit.
-  - **Leads to:** "How big is your Symbol object?" → 16 bytes either way, because the table pointer (8 bytes) plus the id is padded to 16. A Symbol without the pointer (enum class Symbol : uint32\_t, with name() on the table) is 4 bytes. Hiding the representation behind a type is what lets you change this later without touching callers. (std::size, without the \_t, is a different thing: a function that returns a container's size.)
-
-## Extension: many threads
+## Extension many threads
 
 ```cpp
 #include <cstdint>
@@ -205,23 +206,29 @@ class ConcurrentInterner {
 };
 ```
 
-**Why two kinds of lock.** A std::shared\_mutex can be held in two modes. shared\_lock takes it in shared mode: many threads can hold it at once, but no writer can get in. unique\_lock takes it in exclusive mode: only one thread, and no readers. Lookups only read the map, so they can run in parallel under shared locks; inserting changes the deque and the map, so it needs the exclusive lock. Almost every call is a hit (the same few thousand tickers, millions of times), so readers almost never wait. A plain std::mutex would be simpler and correct, but would make every lookup take turns. You can't upgrade a shared lock to an exclusive one in place (two readers trying to upgrade would wait for each other forever), so the code releases the shared lock and takes the exclusive one, and that gap is why it checks again. The trade-off: a shared\_mutex costs more per lock than a plain mutex, and its internal counter is one cache line every reader writes to, so for very short critical sections under heavy contention a sharded set of plain mutexes, or a read-mostly copy-on-write snapshot (4.9), can be faster. Measure before choosing.
+**Why two kinds of lock:**
+- std::shared\_mutex: shared mode (shared\_lock, many readers, no writer) or exclusive (unique\_lock, one thread, no readers)
+- Lookups only read: parallel under shared locks; insert changes deque and map: exclusive
+- Almost every call is a hit (same few thousand tickers), so readers rarely wait
+- Plain std::mutex: simpler, correct, but lookups take turns
+- No in-place upgrade (two upgrading readers deadlock), so release then relock; that gap is why it re-checks
+- Cost: shared\_mutex dearer per lock; its counter is one cache line every reader writes
+- Very short sections, heavy contention: sharded plain mutexes or read-mostly copy-on-write snapshot (4.9) may win. Measure
 
 **What to ask**
-
-- **Ask:** "Why check twice?"
-  - **Answer:** between releasing the shared lock and taking the exclusive one, another thread may have interned the same string. Without the second check you'd hand out two ids for one string.
-  - **Leads to:** "Is the string\_view from name() still safe after unlocking?" → yes, because deque elements never move; that's the stage B choice paying off again.
+- "Why check twice?" → another thread may intern the same string between the locks; without it, two ids for one string; **then:** "Is the string\_view from name() still safe after unlocking?" → yes, deque elements never move: stage B choice paying off
 
 ## What good looks like
 
 | Level | Expect |
 | --- | --- |
-| A | Stage A working; can explain the extra allocation when asked |
-| B | Finds or fixes the dangling views and explains why short strings break |
-| C | Designs the Symbol type and reasons about its lifetime and comparisons |
+| A | Stage A working; explains the extra allocation when asked |
+| B | Finds or fixes the dangling views, explains why short strings break |
+| C | Designs the Symbol type, reasons about its lifetime and comparisons |
 
-**Red flags:** returns a string\_view into a temporary; can't explain why the vector version breaks even after seeing the sanitizer error.
+**Red flags:**
+- Returns a string\_view into a temporary
+- Can't explain why the vector version breaks even after the sanitizer error
 
 ---
 

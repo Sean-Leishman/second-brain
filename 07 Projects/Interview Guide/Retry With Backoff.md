@@ -26,7 +26,7 @@ cssclasses:
 
 **Give them:** a starter file (an Error type, Result = std::expected of int or Error, an empty Retry, and a test with an operation that fails twice).
 
-**Why this exercise:** every system has this code, and naive versions cause real outages (retry storms). It tests careful loops, time, error classification, and testability: a strong candidate makes time and sleeping injectable so tests don't wait.
+**Why this exercise:** everywhere, and naive versions cause retry storms; tests loops, time, error classification, injectable time for testing.
 
 ## Stages and level targets
 
@@ -37,7 +37,7 @@ cssclasses:
 | C | Overall deadline; only retry retryable errors | 10–16 | — | Stretch | Target |
 | Extension | Cancellation from another thread | Spare time | — | Talk | Talk or code |
 
-## Stage A: N attempts
+## Stage A N attempts
 
 ```cpp
 Result Retry(const std::function<Result()>& op, int attempts) {
@@ -48,12 +48,9 @@ Result Retry(const std::function<Result()>& op, int attempts) {
 ```
 
 **What to ask**
+- "If every attempt fails, what should it return?" → the last error, so the caller sees why; bare false loses it; **then:** "The service is overloaded and 1,000 clients each retry instantly. What happens?" → retry storm; wait between attempts → stage B
 
-- **Ask:** "If every attempt fails, what should it return?"
-  - **Answer:** the last error, so the caller sees why it failed. Returning a bare false loses that.
-  - **Leads to:** "The service is overloaded and 1,000 clients each retry instantly. What happens?" → they hammer it harder (a retry storm), so wait between attempts: stage B.
-
-## Stage B: exponential backoff with jitter
+## Stage B exponential backoff with jitter
 
 ```cpp
 struct Backoff {
@@ -68,15 +65,12 @@ struct Backoff {
 // sleep is a parameter, so tests record the delays instead of waiting.
 ```
 
-**Traps:** no cap, so the delay grows to hours or the shift overflows; no jitter, so clients that failed together retry together; calling std::this\_thread::sleep\_for directly, so the tests take minutes.
+**Traps:** no cap (hours of delay, or shift overflow); no jitter (clients that failed together retry together); std::this\_thread::sleep\_for directly (tests take minutes).
 
 **What to ask**
+- "Why the randomness?" → else synchronised retry waves; jitter spreads them; "full jitter" (uniform 0 to backoff) spreads load best; **then:** "How do you test this without waiting?" → inject sleep, clock, RNG; tests record the delays
 
-- **Ask:** "Why the randomness?"
-  - **Answer:** clients that failed at the same moment would otherwise retry at the same moments too, in synchronised waves. Jitter spreads them out. "Full jitter" (uniform between 0 and the backoff) spreads load best.
-  - **Leads to:** "How do you test this without waiting?" → pass the sleep function (and the clock, and the random generator) in, as here; tests record what it would have slept.
-
-## Stage C: a deadline, and errors that aren't worth retrying
+## Stage C a deadline and errors not worth retrying
 
 ```cpp
 Result Retry(const Op& op, const Backoff& b, std::mt19937& rng, const Sleep& sleep,
@@ -92,14 +86,10 @@ Result Retry(const Op& op, const Backoff& b, std::mt19937& rng, const Sleep& sle
 ```
 
 **What to ask**
+- "Which errors should you retry?" → might succeed later: timeouts, busy/unavailable, dropped connection; not bad input, permission denied, not found; **then:** "Is it safe to retry a request that timed out?" → only if idempotent: first try may have succeeded, reply lost; "debit £100" twice; fix: idempotency key the server dedupes on
+- "Why a deadline as well as an attempt limit?" → caller cares about total time; backoff slows later attempts; often passed down so the service gives up too
 
-- **Ask:** "Which errors should you retry?"
-  - **Answer:** ones that might succeed later: timeouts, "busy" or "unavailable", a dropped connection. Not ones that will fail the same way: bad input, permission denied, not found. Retrying those just wastes time and load.
-  - **Leads to:** "Is it safe to retry a request that timed out?" → only if it's idempotent: the first attempt may have succeeded and only the reply was lost. Retrying "debit £100" could debit twice; fix it with an idempotency key the server deduplicates on.
-- **Ask:** "Why a deadline as well as an attempt limit?"
-  - **Answer:** the caller cares about total time, not attempt counts; backoff makes later attempts slower. Many systems pass the deadline down to the service so it can give up too.
-
-## Extension: cancellation
+## Extension cancellation
 
 ```cpp
 std::mutex m;
@@ -110,7 +100,8 @@ cv.wait_for(lk, stop_token, wait, [] { return false; });  // returns early when 
 if (stop_token.stop_requested()) return std::unexpected(Error{false, "cancelled"});
 ```
 
-Listen for: a sleep that can be woken (a condition variable, std::stop\_token in C++20), not a plain sleep\_for that blocks shutdown for seconds. The test requests a stop during a 5-second backoff and checks it returns at once.
+- Wakeable sleep (condition variable, std::stop\_token in C++20), not sleep\_for blocking shutdown for seconds
+- Test: stop requested during a 5-second backoff returns at once
 
 ## What good looks like
 

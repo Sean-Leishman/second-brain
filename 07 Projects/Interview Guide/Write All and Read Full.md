@@ -24,9 +24,9 @@ cssclasses:
 
 **Say:** "write() can write fewer bytes than you asked for, or be interrupted. Write a function that writes all of a buffer to a file descriptor, or reports why it couldn't." Later: the read side, then a file class that writes durably.
 
-**Give them:** a starter file (WriteAll that calls write once, and a test whose fake write accepts at most 3 bytes per call). The system call is passed in as a function, so tests can simulate short writes and interruptions.
+**Give them:** a starter file (WriteAll calling write once; test whose fake write takes at most 3 bytes per call). The syscall is injected so tests simulate short writes and interruptions.
 
-**Why this exercise:** short writes, EINTR and unchecked errors are exactly the bugs that lose data in production, and they hide in tests on fast local disks. It's small, so it suits a shorter slot or a candidate with a systems CV.
+**Why this exercise:** short writes, EINTR, unchecked errors lose data in production and hide on fast local disks; small, suits a short slot or systems CV.
 
 ## Stages and level targets
 
@@ -36,7 +36,7 @@ cssclasses:
 | B | Interruptions and errors; read\_full | 5–10 | Stretch | Target | Quick |
 | C | An RAII file; replace a file durably | 10–18 | — | Stretch | Target |
 
-## Stages A and B: write everything, retry interruptions
+## Stages A and B write everything retry interruptions
 
 ```cpp
 std::error_code WriteAll(int fd, std::string_view data, const WriteFn& write_fn = ::write) {
@@ -66,17 +66,13 @@ std::error_code ReadFull(int fd, std::string& out, size_t want, const ReadFn& re
 }
 ```
 
-**Traps:** a single write() call; treating a short write as an error; retrying every error forever (EINTR is the only one to retry here); a read loop that spins on 0 at end of file; losing errno by calling something else before reading it.
+**Traps:** single write() call; short write treated as error; retrying every error forever (only EINTR); read loop spinning on 0 at EOF; losing errno by calling something else first.
 
 **What to ask**
+- "When does write() write less than you asked?" → nearly full pipe or socket buffer; disk fills mid-write; signal after some bytes; very large writes; rare on local files, so the bug survives testing; **then:** "What about a non-blocking socket?" → EAGAIN; wait for writable (poll or epoll), don't loop
+- "What does it mean that write() returned success?" → in the page cache, not on disk; durability needs fsync (stage C, Storage engines 2.4)
 
-- **Ask:** "When does write() write less than you asked?"
-  - **Answer:** pipes and sockets whose buffer is nearly full, a disk that fills up mid-write, a signal arriving after some bytes were written, very large writes. On a regular local file it rarely happens, which is why the bug survives testing.
-  - **Leads to:** "What about a non-blocking socket?" → write returns EAGAIN when it can't take more; you wait for it to become writable (poll or epoll) instead of looping.
-- **Ask:** "What does it mean that write() returned success?"
-  - **Answer:** the data reached the kernel's page cache, not the disk. Durability needs fsync: stage C, and Storage engines 2.4.
-
-## Stage C: an RAII file, and replacing a file durably
+## Stage C an RAII file and replacing a file durably
 
 ```cpp
 class File {  // move-only; closes in its destructor; Close() reports errors
@@ -107,10 +103,7 @@ std::error_code WriteFileAtomically(const std::string& dir, const std::string& n
 ```
 
 **What to ask**
-
-- **Ask:** "Why write to a temporary file and rename, instead of overwriting?"
-  - **Answer:** a crash halfway through an overwrite leaves a mix of old and new bytes. rename() replaces the name atomically, so readers see one version or the other. fsync the file before the rename so the new contents are on disk, and fsync the directory after so the rename is.
-  - **Leads to:** "close() returned EINTR. Retry it?" → not on Linux: the descriptor is already freed, and a retry could close another thread's new file (11.3).
+- "Why write to a temporary file and rename, instead of overwriting?" → crash mid-overwrite mixes old and new; rename() is atomic, one version or the other; fsync file before rename, fsync directory after; **then:** "close() returned EINTR. Retry it?" → not on Linux: fd already freed, retry could close another thread's new file (11.3)
 
 ## What good looks like
 
